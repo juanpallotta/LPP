@@ -492,21 +492,6 @@ void RayleighFit( double *sig, double *sigMol, int nBins, const char *modeBkg, c
 }
 */
 
-// void Elastic_Rayleigh_Lidar_Signal_ ( strcMolecularData *dataMol, double *r )
-// {
-// 	double *MOD = (double*) new double[ dataMol->nBins ] ;
-
-// 	cumtrapz( (r[1]-r[0]), dataMol->alphaMol, 0, dataMol->nBins-1, (double*)MOD ) ;
-
-// 	for ( int b=0 ; b < dataMol->nBins  ; b++ )
-// 	{
-// 		dataMol->pr2Mol[b] 	= (double)  dataMol->betaMol[b] * exp( -2*MOD[b] ) ;
-// 		dataMol->prMol [b] 	= (double) ( dataMol->pr2Mol[b]/(r[b]*r[b]) ) ;
-// 	}
-// 	delete MOD ;
-// }
-
-
 int Read_Overlap_File( char *ovlp_File, strcGlobalParameters *glbParam, double **ovlp )
 {
 	char 	line[1024] ;
@@ -628,18 +613,6 @@ void GetMem_evSig( strcLidarSignal *evSig, strcGlobalParameters *glbParam )
     evSig->prGlued 		= (double*) new double [glbParam->nBins] ; memset( evSig->prGlued  , 0, ( sizeof(double) * glbParam->nBins ) ) ;
 }
 
-// void GetMem_dataMol( strcMolecularData *dataMol, strcGlobalParameters *glbParam )
-// {
-// 		dataMol->nBins		= glbParam->nBins ;
-// 		dataMol->zr			= (double*) new double [glbParam->nBins] ; memset( dataMol->zr		, 0, ( sizeof(double) * glbParam->nBins) ) ;
-// 		dataMol->betaMol 	= (double*) new double [glbParam->nBins] ; memset( dataMol->betaMol , 0, ( sizeof(double) * glbParam->nBins) ) ;
-// 		// dataMol->betaRam   	= (double*) new double [glbParam->nBins] ; memset( dataMol->betaRam , 0, ( sizeof(double) * glbParam->nBins) ) ;
-// 		dataMol->alphaMol	= (double*) new double [glbParam->nBins] ; memset( dataMol->alphaMol, 0, ( sizeof(double) * glbParam->nBins) ) ;
-// 		dataMol->nMol		= (double*) new double [glbParam->nBins] ; memset( dataMol->nMol	, 0, ( sizeof(double) * glbParam->nBins) ) ;
-// 		dataMol->prMol	 	= (double*) new double [glbParam->nBins] ; memset( dataMol->prMol	, 0, ( sizeof(double) * glbParam->nBins) ) ;
-// 		dataMol->pr2Mol	 	= (double*) new double [glbParam->nBins] ; memset( dataMol->pr2Mol	, 0, ( sizeof(double) * glbParam->nBins) ) ;
-// 		dataMol->zenith		= 0 ;
-// }
 
 // void GetMemVectorsFernaldInversion( strcFernaldInversion *fernaldVectors, int nBins )
 // {
@@ -662,33 +635,6 @@ void GetMem_dataAer( strcAerosolData *dataAer, strcGlobalParameters *glbParam )
     dataAer->betaAer	 = (double*) new double [glbParam->nBins]   ; memset( dataAer->betaAer , 0, ( glbParam->nBins * sizeof(double) ) ) ;
     dataAer->VAODr		 = (double*) new double [glbParam->nBins]   ; memset( dataAer->VAODr   , 0, ( glbParam->nBins * sizeof(double) ) ) ;
 }
-
-// BACKUP
-// void GetMemStrcErrorSigSet( strcErrorSignalSet *errSigSet, int MonteCarlo_N_SigSet_Err, int nBins )
-// {
-// 		errSigSet->prGlued  	   = (double**) new double*[MonteCarlo_N_SigSet_Err] ;
-// 		errSigSet->prNoisy  	   = (double**) new double*[MonteCarlo_N_SigSet_Err] ;
-// 		errSigSet->pr2Noisy 	   = (double**) new double*[MonteCarlo_N_SigSet_Err] ;
-// 		errSigSet->alphaAer_ErrSet = (double**) new double*[MonteCarlo_N_SigSet_Err] ;
-// 		errSigSet->VAODr_ErrSet    = (double**) new double*[MonteCarlo_N_SigSet_Err] ;
-
-// 		for( int j=0 ; j < MonteCarlo_N_SigSet_Err ; j++ )
-// 		{
-// 			errSigSet->prGlued		  [j] = (double*) new double[nBins] ;
-// 			errSigSet->prNoisy		  [j] = (double*) new double[nBins] ;
-// 			errSigSet->pr2Noisy		  [j] = (double*) new double[nBins] ;
-// 			errSigSet->alphaAer_ErrSet[j] = (double*) new double[nBins] ;
-// 			errSigSet->   VAODr_ErrSet[j] = (double*) new double[nBins] ;
-// 		}
-
-// 		errSigSet->VAODr_meanErrSet	   = (double*) new double[nBins] ; 	memset( errSigSet->VAODr_meanErrSet   , 0, sizeof(double) * nBins ) ;
-// 		errSigSet-> VAODr_stdErrSet	   = (double*) new double[nBins] ; 	memset( errSigSet->VAODr_stdErrSet    , 0, sizeof(double) * nBins ) ;
-// 		errSigSet->alphaAer_meanErrSet = (double*) new double[nBins] ; 	memset( errSigSet->alphaAer_meanErrSet, 0, sizeof(double) * nBins ) ;
-// 		errSigSet->alphaAer_stdErrSet  = (double*) new double[nBins] ;	memset( errSigSet->alphaAer_stdErrSet , 0, sizeof(double) * nBins ) ;
-
-// 		memset( errSigSet->hVAOD_meanErrSet, 0, sizeof(double) * 4 ) ;
-// 		memset( errSigSet-> hVAOD_stdErrSet, 0, sizeof(double) * 4 ) ;
-// }
 
 int CheckLidarDataBaseIntegrity( strcLidarDataFile *dataFile, strcGlobalParameters *glbParam, int *evStatus )
 {

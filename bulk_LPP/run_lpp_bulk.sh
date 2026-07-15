@@ -6,6 +6,11 @@
 # Follows rules outlined in conf_lpp_bulk.conf
 # ==============================================================================
 
+# -- LOGO --
+LOGO="H4sICFqaQ2oCA2xvZ29fNzUudHh0AO2aTQ6CMBBG971CNz1CBZuY9Cg9A3dg4Rk4oCeRBYoiEApIdOYR3UyexZn5+PoTnHM2lZdYRB9PoYxFCNWtudrkq73ibtFlRv6ITefhiPXonf4ZpDorq9ONUXjfftvPQId9vBv7FaxHwb3iGTd8PCE0eFGDnz9ZX/MpkCYc/qDhbC5j+lVRFUB14HETOGspDAcQMN+ZNq8uF3vdznH8TnjyxPGrTfLpz+gwCrFbesV9RdVyD6r0NhZVo2pUjapR9U9tw1SLeNWLAUIl/7WXKrQqaX5Bz6YeEBAQUMgcaiYmUSoICAgI+LnrMLoPkAABdRvAmwkoOFIka7Ima9VZS0xy/roDNkQABLI3AAA="
+echo -e "$(echo "$LOGO" | base64 -d | gunzip)"
+echo ""
+
 # Colors for pretty terminal output
 GREEN='\033[0;32m'
 CYAN='\033[0;36m'
@@ -102,7 +107,7 @@ for day_dir in "${PATH_IN%/}"/*/; do
     
     echo -e "${CYAN}┌────────────────────────────────────────────────────────────────────────┐${NC}"
     echo -e "${CYAN}│                                                                        │${NC}"
-    echo -e "${CYAN}│  ${BOLD}Processing Date:${NC} ${GREEN}${BOLD}${day_folder}${NC}${CYAN}                                              │${NC}"
+    echo -e "${CYAN}│  ${BOLD}Processing Date:${NC} ${GREEN}${BOLD}${day_folder}${NC}${CYAN}                                             │${NC}"
     echo -e "${CYAN}│                                                                        │${NC}"
     echo -e "${CYAN}└────────────────────────────────────────────────────────────────────────┘${NC}"
     
@@ -138,13 +143,13 @@ EOF
         exit 1
     fi
     
-    sed -i \
+    sed \
         -e "s|^L0=.*|L0=\"${L0}\"|" \
         -e "s|^L1=.*|L1=\"${L1}\"|" \
         -e "s|^L2=.*|L2=\"${L2}\"|" \
         -e "s|^PATH_IN=.*|PATH_IN=\"${data_subpath}\"|" \
         -e "s|^FILE_CONF=.*|FILE_CONF=\"${FILE_CONF}\"|" \
-        "$RUN_SETTINGS"
+        "$RUN_SETTINGS" > "${RUN_SETTINGS}.tmp" && mv "${RUN_SETTINGS}.tmp" "$RUN_SETTINGS"
         
     # ── Update File 2: FILE_CONF (analysisParameters_SPU.conf) ──
     if [ ! -f "$FILE_CONF" ]; then
@@ -152,24 +157,20 @@ EOF
         exit 1
     fi
     
-    sed -i \
+    sed \
         -e "s|^[[:space:]]*PATH_DARK_FILES[[:space:]]*=[[:space:]]*.*|PATH_DARK_FILES = ${dark_folder}/|" \
         -e "s|^[[:space:]]*Path_To_Molecular_File[[:space:]]*=[[:space:]]*.*|Path_To_Molecular_File = ${radio_file}|" \
-        "$FILE_CONF"
+        "$FILE_CONF" > "${FILE_CONF}.tmp" && mv "${FILE_CONF}.tmp" "$FILE_CONF"
         
-    # ── Read indxWL_PDL2 from FILE_CONF to determine channel index ──
-    indxWL_PDL2=$(grep -E "^[[:space:]]*indxWL_PDL2[[:space:]]*=" "$FILE_CONF" | cut -d'=' -f2 | xargs)
-    WLindex=$(printf "%02d" "$indxWL_PDL2")
 
     # Determine the expected final NetCDF file based on L0, L1, L2 config
-    data_subpath_base=$(basename "$data_subpath")
     LPP_OUT_DIR="${day_dir}data/LPP_OUT"
     if [ "$L2" = "yes" ]; then
-        EXPECTED_FILE="${LPP_OUT_DIR}/${data_subpath_base}_L0_L1_L2.nc"
+        EXPECTED_FILE="${LPP_OUT_DIR}/${day_folder}_L0_L1_L2.nc"
     elif [ "$L1" = "yes" ]; then
-        EXPECTED_FILE="${LPP_OUT_DIR}/${data_subpath_base}_L0_L1.nc"
+        EXPECTED_FILE="${LPP_OUT_DIR}/${day_folder}_L0_L1.nc"
     else
-        EXPECTED_FILE="${LPP_OUT_DIR}/${data_subpath_base}_L0.nc"
+        EXPECTED_FILE="${LPP_OUT_DIR}/${day_folder}_L0.nc"
     fi
 
     # ── Execute LPP ──
@@ -179,7 +180,7 @@ EOF
     lpp_exit_status=${PIPESTATUS[0]}
     
     # ── Move and rename LPP_OUT if it exists ──
-    TARGET_DIR="${PATH_TO_OUTPUT}/${day_folder}_LPP_OUT_${WLindex}"
+    TARGET_DIR="${PATH_TO_OUTPUT}/${day_folder}_LPP_OUT"
     if [ -d "$LPP_OUT_DIR" ]; then
         echo -e "${GREEN}Moving LPP_OUT output to ${YELLOW}$TARGET_DIR${GREEN}...${NC}"
         mkdir -p "$PATH_TO_OUTPUT"

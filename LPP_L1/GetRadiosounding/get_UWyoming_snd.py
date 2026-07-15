@@ -1,21 +1,84 @@
 import argparse
 import urllib.request
+import urllib.parse
 from urllib.error import URLError, HTTPError
 from bs4 import BeautifulSoup
 from datetime import datetime
 import os
 
+import math
+
+def haversine(lat1, lon1, lat2, lon2):
+    R = 6371.0  # Earth radius in km
+    dlat = math.radians(lat2 - lat1)
+    dlon = math.radians(lon2 - lon1)
+    a = math.sin(dlat / 2)**2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2)**2
+    c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+    return R * c
+
+# ANSI Color Codes
+CLR_RED = "\033[31m"
+CLR_GREEN = "\033[32m"
+CLR_MAGENTA = "\033[35m"
+CLR_RESET = "\033[0m"
+
+def print_error(msg):
+    print(f"{CLR_RED}{msg}{CLR_RESET}")
+
+def print_warning(msg):
+    print(f"{CLR_MAGENTA}{msg}{CLR_RESET}")
+
+def print_success(msg):
+    print(f"{CLR_GREEN}{msg}{CLR_RESET}")
+
+import threading
+import sys
+import time
+
+class Spinner:
+    def __init__(self, message="Downloading"):
+        self.message = message
+        self.spinner_cycle = ['|', '/', '-', '\\']
+        self.running = False
+        self.thread = None
+
+    def __enter__(self):
+        self.running = True
+        self.thread = threading.Thread(target=self._spin)
+        self.thread.daemon = True
+        self.thread.start()
+        return self
+
+    def _spin(self):
+        idx = 0
+        while self.running:
+            sys.stdout.write(f"\r{self.message} {self.spinner_cycle[idx]}")
+            sys.stdout.flush()
+            idx = (idx + 1) % len(self.spinner_cycle)
+            time.sleep(0.1)
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.running = False
+        if self.thread:
+            self.thread.join()
+        sys.stdout.write("\r" + " " * (len(self.message) + 10) + "\r")
+        sys.stdout.flush()
+
 def gets_html(url):
     try:
         req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (Windows NT 6.1; Win64; x64)'})
-        html = urllib.request.urlopen(req).read().decode("utf-8")
+        with Spinner("Downloading sounding data from server..."):
+            html = urllib.request.urlopen(req, timeout=15).read().decode("utf-8")
     except HTTPError as e:
-        print('The server couldn\'t fulfill the SOUNDING requested.')
-        print('Error code: ', e.code)
+        if e.code not in (400, 404):
+            print('The server couldn\'t fulfill the SOUNDING requested.')
+            print('Error code: ', e.code)
         html = ""
     except URLError as e:
-        print('We failed to reach the server /weather.uwyo.edu.')
+        print('We failed to reach the server.')
         print('Reason: ', e.reason)
+        html = ""
+    except Exception:
         html = ""
     return html
 
@@ -25,12 +88,20 @@ def main():
     parser.add_argument("-m", "--month", help="month(s) to retrieve from, comma-separated", required=True)
     parser.add_argument("-i", "--InitialDate", help="Initial date(s) of the period to retrieve from [DD][HH], comma-separated", required=True)
     parser.add_argument("-e", "--EndDate", help="End date(s) of the period to retrieve from [DD][HH], comma-separated", required=True)
-    parser.add_argument("-r", "--Region", help="region", required=True)
+    parser.add_argument("-r", "--Region", help="region", required=False)
     parser.add_argument("-s", "--station", help="station number(s), comma-separated")
     parser.add_argument("-f", "--station-file", help="file containing stations to retrieve")
+    parser.add_argument("-lat_long_lidar", nargs=2, type=float, metavar=('LAT', 'LON'), help="Latitude and longitude coordinates of the LIDAR station")
     parser.add_argument("-o", "--output", help="output folder for radiosoundings (default: ./radiosondes)", default="./radiosondes")
     
     args = parser.parse_args()
+
+    # Validate conditional requirements
+    if not args.lat_long_lidar:
+        if not args.Region:
+            parser.error("the following arguments are required when not using -lat_long_lidar: -r/--Region")
+        if not args.station and not args.station_file:
+            parser.error("either -s/--station or -f/--station-file is required when not using -lat_long_lidar")
 
     # Create output directory if it doesn't exist
     if not os.path.exists(args.output):
@@ -38,23 +109,209 @@ def main():
         os.makedirs(args.output)
 
     stations = []
-    if args.station:
-        stations.extend([s.strip() for s in args.station.split(',')])
-    if args.station_file:
-        with open(args.station_file, 'r') as sf:
-            for line in sf:
-                line = line.strip()
-                if line and not line.startswith('#'):
-                    # Read WMO IDs from our updated TSV/CSV format
-                    parts = line.split('\t')
-                    if len(parts) >= 3 and parts[2].isdigit() and parts[2] != '0':
-                        stations.append(parts[2])
-                    elif line.isdigit():
-                        stations.append(line)
+    if args.lat_long_lidar:
+        lat_target, lon_target = args.lat_long_lidar
+        dat_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Airports_with_ACARS_Soundings.dat')
+        if not os.path.exists(dat_path):
+            dat_path = 'Airports_with_ACARS_Soundings.dat'
+        
+        if not os.path.exists(dat_path):
+            print(f"Error: Database file not found: {dat_path}")
+            return
+            
+        nearest = find_nearest_station(lat_target, lon_target, dat_path)
+        if not nearest:
+            print("Error: Could not find any valid station in database.")
+            return
+            
+        print(f"Nearest radiosounding station located: {nearest['name']} ({nearest['description']})")
+        print(f"Distance to lidar station coordinates: {nearest['distance']:.2f} km")
+        stations = [nearest['wmoid']]
+    else:
+        if args.station:
+            stations.extend([s.strip() for s in args.station.split(',')])
+        if args.station_file:
+            with open(args.station_file, 'r') as sf:
+                for line in sf:
+                    line = line.strip()
+                    if line and not line.startswith('#'):
+                        # Read WMO IDs from our updated TSV/CSV format
+                        parts = line.split('\t')
+                        if len(parts) >= 3 and parts[2].isdigit() and parts[2] != '0':
+                            stations.append(parts[2])
+                        elif line.isdigit():
+                            stations.append(line)
 
     if not stations:
-        print("Error: No stations provided. Use -s or -f.")
+        print("Error: No stations provided.")
         return
+
+def get_stations_sorted_by_distance(lat_target, lon_target, dat_file_path):
+    stations_list = []
+    with open(dat_file_path, 'r', encoding='utf-8', errors='ignore') as f:
+        f.readline()  # Skip "Downloaded from: ..." line
+        f.readline()  # Skip header line
+        for line in f:
+            if len(line) < 70:
+                continue
+            
+            wmo_id_full = line[0:11].strip()
+            wmo_id = wmo_id_full[-5:]
+            if not wmo_id.isdigit():
+                continue
+                
+            try:
+                lat = float(line[12:20].strip())
+                lon = float(line[21:30].strip())
+            except ValueError:
+                continue
+                
+            name = line[41:71].strip()
+            
+            distance = haversine(lat_target, lon_target, lat, lon)
+            stations_list.append({
+                'wmoid': wmo_id,
+                'name': name,
+                'lat': lat,
+                'lon': lon,
+                'description': name,
+                'distance': distance
+            })
+    
+    stations_list.sort(key=lambda x: x['distance'])
+    return stations_list
+
+def download_for_stations(stations, years, months, idates, edates, output_dir):
+    iurl = "https://weather.arcc.uwyo.edu/wsgi/sounding?"
+    downloaded_files = []
+    max_len = len(years)
+    
+    for stat in set(stations):
+        for idx in range(max_len):
+            try:
+                start_day = int(idates[idx][:2])
+                start_hour = int(idates[idx][2:])
+                end_day = int(edates[idx][:2])
+                end_hour = int(edates[idx][2:])
+                
+                start_dt = datetime(int(years[idx]), int(months[idx]), start_day, start_hour)
+                end_dt = datetime(int(years[idx]), int(months[idx]), end_day, end_hour)
+            except Exception as e:
+                print_error(f"Error parsing dates for station {stat}: {e}")
+                continue
+
+            print(f"Retrieving data for station {stat} from {start_dt} to {end_dt}...")
+            
+            target_dts = []
+            from datetime import timedelta
+            curr_day = start_dt.date()
+            end_day_val = end_dt.date()
+            while curr_day <= end_day_val:
+                for hour in (0, 12):
+                    chk_dt = datetime(curr_day.year, curr_day.month, curr_day.day, hour)
+                    if start_dt <= chk_dt <= end_dt:
+                        target_dts.append(chk_dt)
+                curr_day += timedelta(days=1)
+            target_dts = sorted(list(set(target_dts)))
+
+            for curr_dt in target_dts:
+                dt_str = curr_dt.strftime("%Y-%m-%d %H:00:00")
+                dt_encoded = urllib.parse.quote(dt_str)
+                url = f"{iurl}datetime={dt_encoded}&id={stat}&src=UNKNOWN&type=TEXT:LIST"
+                
+                print(f"  Checking {dt_str} ...")
+                
+                pagina = gets_html(url)
+                if not pagina or "Unable to retrieve the data" in pagina:
+                    continue
+                    
+                soup = BeautifulSoup(pagina, 'html.parser')
+                ofilen = f"rad_{stat}_"
+                
+                headers = soup.find_all("h1")
+                if not headers:
+                    continue
+                    
+                pres = soup.find_all("pre")
+                if not pres:
+                    continue
+                    
+                try:
+                    snd_h1 = headers[0].text.strip().split(' at ')
+                    if len(snd_h1) > 1:
+                        try:
+                            snd_time = datetime.strptime(snd_h1[1].strip(), '%H UTC %d %b %Y').strftime("%Y%m%d%H")
+                        except ValueError:
+                            snd_time = datetime.strptime(snd_h1[1].strip(), '%HZ %d %b %Y').strftime("%Y%m%d%H")
+                            
+                        snd_filename = ofilen + snd_time + '.csv'
+                        snd_output = os.path.join(output_dir, snd_filename)
+                        
+                        raw_text = pres[0].text.split('\n')
+                        data_lines = [line for line in raw_text[4:] if line.strip()]
+                        
+                        if not data_lines:
+                            print_warning(f"No data lines found in sounding for station {stat}.")
+                            continue
+
+                        col_counts = [len(line.strip().split()) for line in data_lines]
+                        if not col_counts:
+                            continue
+                        
+                        from collections import Counter
+                        most_common_count = Counter(col_counts).most_common(1)[0][0]
+                        
+                        header = "HGHT[m],TEMP[K],PRES[Pa]"
+                        csv_lines = [header]
+
+                        for line in data_lines:
+                            cols = line.strip().split()
+                            if len(cols) == most_common_count:
+                                try:
+                                    p_pa = float(cols[0]) * 100
+                                    hght = float(cols[1])
+                                    t_k = float(cols[2]) + 273.15
+                                    
+                                    csv_lines.append(f"{hght:.1f},{t_k:.2f},{p_pa:.1f}")
+                                except (ValueError, IndexError):
+                                    pass
+                            else:
+                                pass
+
+                        with open(snd_output, 'w') as of:
+                            of.write('\n'.join(csv_lines))
+                        
+                        print_success(f"Successfully wrote '{snd_output}' !!")
+                        downloaded_files.append(snd_output)
+                except Exception as e:
+                    print_error(f"Error parsing sounding for station {stat} at {dt_str}: {e}")
+    return downloaded_files
+
+def main():
+    parser = argparse.ArgumentParser(description="Retrieve sounding data from U. Wyoming data-base.")
+    parser.add_argument("-y", "--year", help="year(s) to retrieve from, comma-separated", required=True)
+    parser.add_argument("-m", "--month", help="month(s) to retrieve from, comma-separated", required=True)
+    parser.add_argument("-i", "--InitialDate", help="Initial date(s) of the period to retrieve from [DD][HH], comma-separated", required=True)
+    parser.add_argument("-e", "--EndDate", help="End date(s) of the period to retrieve from [DD][HH], comma-separated", required=True)
+    parser.add_argument("-r", "--Region", help="region", required=False)
+    parser.add_argument("-s", "--station", help="station number(s), comma-separated")
+    parser.add_argument("-f", "--station-file", help="file containing stations to retrieve")
+    parser.add_argument("-lat_long_lidar", nargs=2, type=float, metavar=('LAT', 'LON'), help="Latitude and longitude coordinates of the LIDAR station")
+    parser.add_argument("-o", "--output", help="output folder for radiosoundings (default: ./radiosondes)", default="./radiosondes")
+    
+    args = parser.parse_args()
+
+    # Validate conditional requirements
+    if not args.lat_long_lidar:
+        if not args.Region:
+            parser.error("the following arguments are required when not using -lat_long_lidar: -r/--Region")
+        if not args.station and not args.station_file:
+            parser.error("either -s/--station or -f/--station-file is required when not using -lat_long_lidar")
+
+    # Create output directory if it doesn't exist
+    if not os.path.exists(args.output):
+        print(f"Creating directory: {args.output}")
+        os.makedirs(args.output)
 
     years = [y.strip() for y in args.year.split(',')]
     months = [str(int(m.strip())).zfill(2) for m in args.month.split(',')]
@@ -64,7 +321,7 @@ def main():
     max_len = max(len(years), len(months), len(idates), len(edates))
     
     if any(len(lst) not in (1, max_len) for lst in [years, months, idates, edates]):
-        print("Error: If multiple dates are provided, year, month, InitialDate, and EndDate must have the same number of elements (or exactly 1).")
+        print_error("Error: If multiple dates are provided, year, month, InitialDate, and EndDate must have the same number of elements (or exactly 1).")
         return
 
     if len(years) == 1: years *= max_len
@@ -72,87 +329,54 @@ def main():
     if len(idates) == 1: idates *= max_len
     if len(edates) == 1: edates *= max_len
 
-    iurl = "http://weather.uwyo.edu/cgi-bin/sounding?"
-    ftype = "TYPE=TEXT%3ALIST&"
-    reg = "region=" + args.Region + "&"
-
-    for stat in set(stations):
-        for idx in range(max_len):
-            yr = "YEAR=" + years[idx] + "&"
-            mon = "MONTH=" + months[idx] + "&"
-            beg = "FROM=" + idates[idx] + "&"
-            end = "TO=" + edates[idx] + "&"
-            st = "STNM=" + stat
-
-            url = iurl + reg + ftype + yr + mon + beg + end + st
-            print(f"Retrieving data for station {stat} from {years[idx]}-{months[idx]}-{idates[idx]} to {edates[idx]}...")
+    stations = []
+    if args.lat_long_lidar:
+        lat_target, lon_target = args.lat_long_lidar
+        dat_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'WMO_IDs.dat')
+        if not os.path.exists(dat_path):
+            dat_path = 'WMO_IDs.dat'
+        
+        if not os.path.exists(dat_path):
+            print_error(f"Error: Database file not found: {dat_path}")
+            return
             
-            pagina = gets_html(url)
-            if not pagina:
-                continue
-                
-            soup = BeautifulSoup(pagina, 'html.parser')
-            ofilen = f"rad_{stat}_"
+        sorted_stations = get_stations_sorted_by_distance(lat_target, lon_target, dat_path)
+        if not sorted_stations:
+            print_error("Error: Could not find any valid station in database.")
+            return
+
+        downloaded_files = []
+        for i, station in enumerate(sorted_stations[:5]): # Try top 5 nearest stations
+            print(f"Nearest radiosounding station located: {station['name']} ({station['description']}) [WMO ID: {station['wmoid']}]")
+            print(f"Distance to lidar station coordinates: {station['distance']:.2f} km")
             
-            headers = soup.find_all("h2")
-            if not headers:
-                print(f"No data found for station {stat} in this period.")
-                continue
-                
-            Nvals = len(headers)
-            print(f"Found: {Nvals} soundings for station {stat}")
+            downloaded_files = download_for_stations([station['wmoid']], years, months, idates, edates, args.output)
+            if downloaded_files:
+                break
+            else:
+                print_warning(f"Warning: Failed to download soundings from station {station['wmoid']}. Trying next nearest...")
+    else:
+        if args.station:
+            stations.extend([s.strip() for s in args.station.split(',')])
+        if args.station_file:
+            with open(args.station_file, 'r') as sf:
+                for line in sf:
+                    line = line.strip()
+                    if line and not line.startswith('#'):
+                        parts = line.split('\t')
+                        if len(parts) >= 3 and parts[2].isdigit() and parts[2] != '0':
+                            stations.append(parts[2])
+                        elif line.isdigit():
+                            stations.append(line)
+
+        if not stations:
+            print_error("Error: No stations provided.")
+            return
+
+        downloaded_files = download_for_stations(stations, years, months, idates, edates, args.output)
             
-            pres = soup.find_all("pre")
-            for isnd in range(Nvals):
-                try:
-                    snd_h2 = headers[isnd].text.strip().split(' at ')
-                    if len(snd_h2) > 1:
-                        snd_time = datetime.strptime(snd_h2[1], '%HZ %d %b %Y').strftime("%Y%m%d%H")
-                        snd_filename = ofilen + snd_time + '.csv'
-                        snd_output = os.path.join(args.output, snd_filename)
-                        
-                        # Get the raw text
-                        raw_text = pres[isnd*2].text.split('\n')
-                        # The data starts from index 5
-                        data_lines = [line for line in raw_text[5:] if line.strip()]
-                        
-                        if not data_lines:
-                            print(f"No data lines found in sounding for station {stat}.")
-                            continue
-
-                        # Determine the most frequent column count
-                        col_counts = [len(line.strip().split()) for line in data_lines]
-                        if not col_counts:
-                            continue
-                        
-                        from collections import Counter
-                        most_common_count = Counter(col_counts).most_common(1)[0][0]
-                        
-                        # Updated Wyoming Sounding columns: HGHT[m], TEMP[K], PRES[Pa]
-                        header = "HGHT[m],TEMP[K],PRES[Pa]"
-                        csv_lines = [header]
-
-                        for line in data_lines:
-                            cols = line.strip().split()
-                            if len(cols) == most_common_count:
-                                try:
-                                    # cols[0]: PRES (hPa), cols[1]: HGHT (m), cols[2]: TEMP (C)
-                                    p_pa = float(cols[0]) * 100
-                                    hght = float(cols[1])
-                                    t_k = float(cols[2]) + 273.15
-                                    
-                                    csv_lines.append(f"{hght:.1f},{t_k:.2f},{p_pa:.1f}")
-                                except (ValueError, IndexError):
-                                    pass
-                            else:
-                                print(f"Warning: Removing malformed line in {snd_filename} (expected {most_common_count} cols): {line.strip()}")
-
-                        with open(snd_output, 'w') as of:
-                            of.write('\n'.join(csv_lines))
-                        
-                        print(f"Successfully wrote '{snd_output}' !!")
-                except Exception as e:
-                    print(f"Error parsing sounding {isnd} for station {stat}: {e}")
+    if not downloaded_files:
+        print_error("\nNo sounding data found on the server for the requested period.")
 
 if __name__ == "__main__":
     main()

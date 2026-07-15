@@ -2,6 +2,7 @@
 #include "CLidar_Operations.hpp"
 #include "lidarMathFunc.hpp"
 #include "CMolecularData.hpp"
+#include <cmath>
 
 CLidar_Operations::CLidar_Operations(strcGlobalParameters *glbParam) 
 {
@@ -44,18 +45,18 @@ CLidar_Operations::~CLidar_Operations()
   delete[] coeff;
 }
 
-void CLidar_Operations::BiasCorrection(double *pr, strcGlobalParameters *glbParam, strcMolecularData *dataMol) 
+void CLidar_Operations::BiasCorrection(double *pr, strcGlobalParameters *glbParam, CMolecularData *oMolData) 
 {
   if ((strcmp(glbParam->BkgCorrMethod, "MEAN") == 0) || (strcmp(glbParam->BkgCorrMethod, "mean") == 0))
-    Bias_Substraction_Mean((double *)pr, (strcMolecularData *)dataMol, (strcGlobalParameters *)glbParam, (double *)pr);
+    Bias_Substraction_Mean((double *)pr, (strcMolecularData*)&oMolData->dataMol, (strcGlobalParameters *)glbParam, (double *)pr);
 
-  else if ((strcmp(glbParam->BkgCorrMethod, "FIT") == 0) || (strcmp(glbParam->BkgCorrMethod, "fit") == 0))
-    Bias_Substraction_MolFit((strcMolecularData *)dataMol, (const double *)pr, (strcGlobalParameters *)glbParam, (double *)pr);
+  // else if ((strcmp(glbParam->BkgCorrMethod, "FIT") == 0) || (strcmp(glbParam->BkgCorrMethod, "fit") == 0))
+  //   Bias_Substraction_MolFit((strcMolecularData *)dataMol, (const double *)pr, (strcGlobalParameters *)glbParam, (double *)pr);
 
   else if ((strcmp(glbParam->BkgCorrMethod, "AUTO") == 0) || (strcmp(glbParam->BkgCorrMethod, "auto") == 0)) 
   {
     double Bias_Pr;
-    Bias_Substraction_Auto((double *)pr, (strcMolecularData *)dataMol, (strcGlobalParameters *)glbParam, (double *)pr, (double *)&Bias_Pr);
+    Bias_Substraction_Auto((double *)pr, (CMolecularData*)oMolData, (strcGlobalParameters *)glbParam, (double *)pr, (double *)&Bias_Pr);
   }
   else if ((strcmp(glbParam->BkgCorrMethod, "PRE_TRIGGER") == 0) || (strcmp(glbParam->BkgCorrMethod, "pre_trigger") == 0)) 
   {
@@ -67,28 +68,24 @@ void CLidar_Operations::BiasCorrection(double *pr, strcGlobalParameters *glbPara
   else 
   {
     printf("\n CLidar_Operations::BiasCorrection(): BkgCorrMethod = %s but MEAN method is used.' \n", glbParam->BkgCorrMethod);
-    Bias_Substraction_Mean((double *)pr, (strcMolecularData *)dataMol, (strcGlobalParameters *)glbParam, (double *)pr);
+    Bias_Substraction_Mean((double *)pr, (strcMolecularData*)&oMolData->dataMol, (strcGlobalParameters *)glbParam, (double *)pr);
   }
 }
 
-void CLidar_Operations::Bias_Substraction_Auto(double *pr, strcMolecularData *dataMol, strcGlobalParameters *glbParam, double *pr_noBias, double *Bias_Pr) 
+void CLidar_Operations::Bias_Substraction_Auto(double *pr, CMolecularData *oMolData, strcGlobalParameters *glbParam, double *pr_noBias, double *Bias_Pr) 
 {
   if (glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] < 0)
-    Find_Max_Mol_Range((double *)pr, (strcMolecularData *)dataMol,(strcGlobalParameters *)glbParam,(int)avg_Points_Cloud_Mask);
+    Find_Max_Mol_Range((double *)pr, (strcMolecularData*)&oMolData->dataMol,(strcGlobalParameters *)glbParam,(int)avg_Points_Cloud_Mask);
 
-  if ((dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] > 0) &&
-      (dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] > 0) &&
-      (dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] > 0) &&
-      (dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] > 0))
+  if ((oMolData->dataMol.last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] > 0) && (oMolData->dataMol.last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] > 0) &&
+      (oMolData->dataMol.last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] > 0) && (oMolData->dataMol.last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] > 0))
   {
-    // FIRST BIAS GUESS OBTAINED FROM THE MEAN IN THE RANGES
-    // dataMol->last_Indx_Bkg_Low - dataMol->last_Indx_Bkg_High
-    // AND dataMol->last_Indx_Mol_Low - dataMol->last_Indx_Mol_High ARE USED FOR
-    // THE FITTING.
+    // FIRST BIAS GUESS OBTAINED FROM THE MEAN IN THE RANGES dataMol->last_Indx_Bkg_Low - dataMol->last_Indx_Bkg_High
+    // AND dataMol->last_Indx_Mol_Low - dataMol->last_Indx_Mol_High ARE USED FOR OBTAINING THE MEAN VALUE AT THOSE RANGES.
     *Bias_Pr = 0.0;
-    for (int j = dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel]; j <= dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel]; j++)
+    for (int j = oMolData->dataMol.last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel]; j <= oMolData->dataMol.last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel]; j++)
       *Bias_Pr = *Bias_Pr + pr[j];
-    *Bias_Pr = *Bias_Pr / (dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] - dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] + 1);
+    *Bias_Pr = *Bias_Pr / (oMolData->dataMol.last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] - oMolData->dataMol.last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] + 1);
     
     printf("\n CLidar_Operations::Bias_Substraction_Auto() ==> MEAN METHOD IS " "USED ==> bias= %lf.\n", *Bias_Pr);
     /*
@@ -98,9 +95,10 @@ void CLidar_Operations::Bias_Substraction_Auto(double *pr, strcMolecularData *da
 
                     fitParam.indxInitFit = dataMol->last_Indx_Mol_Low  ;
                     fitParam.indxEndFit  = dataMol->last_Indx_Mol_High ;
-                    fitParam.nFit	  	 = fitParam.indxEndFit -
-       fitParam.indxInitFit +1 ; b_ref_max = 1.5* *Bias_Pr ; b_ref_min = 0.5*
-       *Bias_Pr ; b_step	  = (b_ref_max - b_ref_min) /nBiasRes_Auto ;
+                    fitParam.nFit	  	 = fitParam.indxEndFit - fitParam.indxInitFit +1 ;
+                    b_ref_max = 1.5* *Bias_Pr ;
+                    b_ref_min = 0.5* *Bias_Pr ; 
+                    b_step	  = (b_ref_max - b_ref_min) /nBiasRes_Auto ;
 
                     for ( int s =0; s <nBiasRes_Auto; s++ )
                             b_i[s] = (double) b_ref_min + s *b_step ;
@@ -113,35 +111,28 @@ void CLidar_Operations::Bias_Substraction_Auto(double *pr, strcMolecularData *da
                                     for ( int i =0 ; i <glbParam->nBins ; i++ )
                                     {
                                             pr_misc[i]  = pr[i] - b_i[b] ;
-                                            pr2_i[i]       = pr_misc[i] *
-       pow(glbParam->r[i], 2) ;
+                                            pr2_i[i]       = pr_misc[i] * pow(glbParam->r[i], 2) ;
                                     }
-                                    Fit( (double*)pr2_i,
-       (double*)dataMol->pr2Mol, glbParam->nBins , "wOutB", "NOTall",
-       (strcFitParam*)&fitParam, (double*)dummy ) ; errRMS_Bias[b] =
-       fitParam.squared_sum_fit ;
+                                    Fit( (double*)pr2_i, (double*)dataMol->pr2Mol, glbParam->nBins , "wOutB", "NOTall",
+                                           (strcFitParam*)&fitParam, (double*)dummy ) ;
+                                   errRMS_Bias[b] = fitParam.squared_sum_fit ;
                             }
-                                    polyfitCoeff( (const double* const) b_i
-       , // X DATA (const double* const  ) errRMS_Bias		, // Y DATA
-                                                            (unsigned int )
-       nBiasRes_Auto	, (unsigned int		  ) 2 , (double*
-       ) coeff	 ) 		; *Bias_Pr = (double) -coeff[1] /(2*coeff[2]) ;
+                                    polyfitCoeff( (const double* const) b_i, (const double* const) errRMS_Bias,
+                                                 (unsigned int ) nBiasRes_Auto, (unsigned int ) 2 , (double*) coeff ) ;
+                                    *Bias_Pr = (double) -coeff[1] /(2*coeff[2]) ;
 
                                     b_ref_max = 1.5* (*Bias_Pr) ;
                                     b_ref_min = 0.5* (*Bias_Pr) ;
-                                    b_step 	= (b_ref_max - b_ref_min)
-       /nBiasRes_Auto ; for ( int b =0; b <nBiasRes_Auto; b++ ) b_i[b] =
-       (double) b_ref_min + b *b_step ; } // for( int l=0 ; l< nLoopFindBias ;
-       l++ )
+                                    b_step 	= (b_ref_max - b_ref_min) /nBiasRes_Auto ;
+                                    for ( int b =0; b <nBiasRes_Auto; b++ )
+                                        b_i[b] = (double) b_ref_min + b *b_step ; 
+                    } // for( int l=0 ; l< nLoopFindBias ; l++ )
     */
   } // if 	( 	(dataMol->last_Indx_Bkg_Low >0) &&
     // (dataMol->last_Indx_Bkg_High >0) &&
-  else if ((dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] < 0) &&
-           (dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] < 0) &&
-           (dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] > 0) &&
-           (dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] > 0))
-  { // IF ONLY MOLECULAR PROFILES WERE DETECTED: THE BIAS IS
-    // OBTAINED FROM THE PRE-TRIGGER OR RAYLEIGH FIT
+  else if (( oMolData->dataMol.last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] < 0) && (oMolData->dataMol.last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] < 0) &&
+           ( oMolData->dataMol.last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] > 0) && (oMolData->dataMol.last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] > 0))
+  { // IF ONLY MOLECULAR PROFILES WERE DETECTED: THE BIAS IS OBTAINED FROM THE PRE-TRIGGER OR RAYLEIGH FIT
     if (glbParam->indxOffset[glbParam->chSel] > 30)
     {
       *Bias_Pr = bias_pre_trigger;
@@ -149,123 +140,38 @@ void CLidar_Operations::Bias_Substraction_Auto(double *pr, strcMolecularData *da
     }
     else
     {
-      fitParam.indxInitFit = dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel];
-      fitParam.indxEndFit = dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel];
+        if (strcmp(glbParam->exeFile, "./lpp1") == 0)
+          oMolData->Fill_dataMol_L1((strcGlobalParameters *)glbParam);
+        else if (strcmp(glbParam->exeFile, "./lpp2") == 0)
+          oMolData->Fill_dataMol_L2((strcGlobalParameters *)glbParam);
+        else 
+        {
+          printf("\n\nCLidar_Operations::Bias_Substraction_Auto(...): Error: Unknown executable file name: %s\n", glbParam->exeFile);
+          exit(1);
+        }
+
+      fitParam.indxInitFit = oMolData->dataMol.last_Indx_Mol_Low [glbParam->evSel][glbParam->chSel] ;
+      fitParam.indxEndFit  = oMolData->dataMol.last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] ;
       fitParam.nFit = fitParam.indxEndFit - fitParam.indxInitFit + 1;
 
-      Fit((double *)pr, (double *)dataMol->pr2Mol, glbParam->nBins, "wOutB", "NOTall", (strcFitParam *)&fitParam, (double *)dummy);
+      Fit((double*)pr, (double*)oMolData->dataMol.pr2Mol[0], glbParam->nBins, "wB", "NOTall", (strcFitParam*)&fitParam, (double*)dummy);
+  //? Fit((double*)pr, (double*)oMolData->dataMol.pr2Mol[glbParam->chSel], glbParam->nBins, "wOutB", "NOTall", (strcFitParam*)&fitParam, (double*)dummy);
       *Bias_Pr = fitParam.b;
-      printf("\n CLidar_Operations::Bias_Substraction_Auto() ==> RAYLEIGH-FIT METHOD IS USED FOR BIAS DETECTION ==> bias= %lf.\n", *Bias_Pr);
+      printf("\n CLidar_Operations::Bias_Substraction_Auto() ==> RAYLEIGH-FIT METHOD IS USED FOR BIAS DETECTION (bias= %lf).\nCheck the lidar signal for possibles distortions.", *Bias_Pr);
     }
-  } else { // LIDAR SIGNAL CORRUPTED, ALL DATA FILLED WITH ZEROS
+  }
+  else
+  { // LIDAR SIGNAL CORRUPTED, ALL DATA FILLED WITH ZEROS
     *Bias_Pr = 0.0;
-    printf("\n CLidar_Operations::Bias_Substraction_Auto() - NO BIAS IS "
-           "SUBSTRACTED, POSSIBLE DAMAGED SIGNAL.\n");
+    printf("\n CLidar_Operations::Bias_Substraction_Auto() - NO BIAS IS SUBSTRACTED, POSSIBLE DAMAGED SIGNAL.\n");
   }
 
   for (int i = 0; i < glbParam->nBins_Ch_eff[glbParam->chSel]; i++)
     pr_noBias[i] = (pr[i] - *Bias_Pr);
 }
 
-// void CLidar_Operations::Bias_Substraction_Auto( double *pr, strcMolecularData
-// *dataMol, strcGlobalParameters *glbParam, double *pr_noBias, double *Bias_Pr
-// )
-// {
-// 	Find_Max_Range( (double*)pr, (strcMolecularData*)dataMol,
-// (strcGlobalParameters*)glbParam) ;
-
-// 	// printf( "\nBias_Substraction_Auto() ====> \n
-// dataMol->last_Indx_Mol_Low[m]= %lf\n dataMol->last_Indx_Mol_High[m]= %lf\n
-// dataMol->last_Indx_Bkg_Low[m]= %lf\n dataMol->last_Indx_Bkg_High[m]= %lf\n",
-// 	//
-// dataMol->last_Indx_Mol_Low *glbParam->dzr, dataMol->last_Indx_Mol_High
-// *glbParam->dzr, dataMol->last_Indx_Bkg_Low *glbParam->dzr,
-// dataMol->last_Indx_Bkg_High *glbParam->dzr ) ;
-
-// 	double 	b_ref_max = 0.0 ;
-// 	double 	b_ref_min = 0.0 ;
-// 	double 	b_step    = 0.0 ;
-
-// 	if ( (dataMol->last_Indx_Bkg_Low >0) && (dataMol->last_Indx_Bkg_High >0)
-// ) // && (dataMol->last_Indx_Bkg_Low >0) && (dataMol->last_Indx_Bkg_High >0)
-// 	{	// FIRST BIAS GUESS OBTAINED FROM THE MEAN VALUE OF THE LAST
-// BINS 		fitParam.indxInitFit = dataMol->last_Indx_Bkg_Low  ; 		fitParam.indxEndFit
-// = dataMol->last_Indx_Bkg_High ; 		fitParam.nFit	  	 =
-// fitParam.indxEndFit - fitParam.indxInitFit +1 ;
-// 	}
-// 	else if( (dataMol->last_Indx_Mol_Low >0) && (dataMol->last_Indx_Mol_High
-// >0) ) 	{	// FIRST BIAS GUESS OBTAINED FROM THE FIT IN THE MOLECULAR
-// RANGES 		fitParam.indxInitFit = dataMol->last_Indx_Mol_Low  ;
-// 		fitParam.indxEndFit  = dataMol->last_Indx_Mol_High ;
-// 		fitParam.nFit	  	 = fitParam.indxEndFit -
-// fitParam.indxInitFit +1 ;
-// 	}
-// 	else
-// 	{	// LIDAR SIGNAL CORRUPTED, ALL DATA FILLED WITH ZEROS
-// 		*Bias_Pr = 0.0 	;
-// 		printf("\n CLidar_Operations::Bias_Substraction_Auto() - NO BIAS
-// IS SUBSTRACTED, POSSIBLE DAMAGED SIGNAL.\n") ; 		goto 	NO_BIAS	;
-// 	}
-
-// 		Fit( (double*)pr, (double*)dataMol->prMol, dataMol->nBins ,
-// "wB", "NOTall", (strcFitParam*)&fitParam, (double*)dummy ) ;
-
-// 		b_ref_max = 1.5* fitParam.b ;
-// 		b_ref_min = 0.5* fitParam.b ;
-// 		b_step	  = (b_ref_max - b_ref_min) /nBiasRes_Auto ;
-
-// 		for ( int s =0; s <nBiasRes_Auto; s++ )
-// 			b_i[s] = (double) b_ref_min + s *b_step ;
-// 		b_i[nBiasRes_Auto] = 0 ; // IN CASE OF UNBIASED LIDAR SIGNAL
-
-// 		for( int l=0 ; l< nLoopFindBias ; l++ ) // nLoopFindBias = 5 3
-// 		{
-// 			for (int b =0; b <nBiasRes_Auto; b++)
-// 			{
-// 				for ( int i =0 ; i <glbParam->nBins ; i++ )
-// 				{
-// 					pr_misc[i]  = pr[i] - b_i[b] ;
-// 					pr2_i[i]       = pr_misc[i] *
-// pow(glbParam->r[i], 2) ;
-// 				}
-// 				Fit( (double*)pr2_i, (double*)dataMol->pr2Mol,
-// glbParam->nBins , "wOutB", "NOTall", (strcFitParam*)&fitParam, (double*)dummy
-// ) ; 				errRMS_Bias[b] = fitParam.squared_sum_fit ;
-// 			}
-// 				polyfitCoeff( (const double* const) b_i
-// , // X DATA 							(const double* const  ) errRMS_Bias		, // Y DATA
-// 							(unsigned int         )
-// nBiasRes_Auto	, 							(unsigned int		  ) 2 , 							(double*
-// ) coeff	 ) 		; 				*Bias_Pr = (double) -coeff[1] /(2*coeff[2]) ;
-
-// 				b_ref_max = 1.5* (*Bias_Pr) ;
-// 				b_ref_min = 0.5* (*Bias_Pr) ;
-// 				b_step 	= (b_ref_max - b_ref_min) /nBiasRes_Auto
-// ; 				for ( int b =0; b <nBiasRes_Auto; b++ ) 					b_i[b] = (double) b_ref_min + b
-// *b_step ;
-// 		}
-
-// NO_BIAS:
-// 	for ( int i =0; i <glbParam->nBins ; i++)
-// 		pr_noBias[i] = (pr[i] - *Bias_Pr);
-
-// 	// } // if ( indxMaxRange <= (glbParam->nBins-1) )
-// 	// else
-// 	// {
-// 	// 	printf("\n CLidar_Operations::Bias_Substraction_Auto()
-// (glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] >
-// (glbParam->nBins-1)) - Background substraction metod set is %s, but MEAN
-// method is applied because nBins= %d and indxMaxRange= %d).\n",
-// glbParam->BkgCorrMethod, glbParam->nBins,
-// glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] ) ;
-// 	// 	Bias_Substraction_Mean( (double*)pr,
-// (strcMolecularData*)dataMol, (strcGlobalParameters*)glbParam,
-// (double*)pr_noBias) ;
-// 	// }
-// }
-
-void CLidar_Operations::Find_Max_Range(double *pr, strcMolecularData *dataMol,
-                                       strcGlobalParameters *glbParam) {
+void CLidar_Operations::Find_Max_Range(double *pr, strcMolecularData *dataMol, strcGlobalParameters *glbParam) 
+{
   dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] = -1;
   dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] = -1;
   dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] = -1;
@@ -284,24 +190,18 @@ void CLidar_Operations::Find_Max_Range(double *pr, strcMolecularData *dataMol,
   indxInit_Search = round(25000 / glbParam->dr);
   printf("\nFind_Max_Range() ==> indxInit_Search= %d \n", indxInit_Search);
 
-  for (int i = indxInit_Search; i >= (glbParam->indxInitSig + winSize); i--) {
+  for (int i = indxInit_Search; i >= (glbParam->indxInitSig + winSize); i--) 
+  {
     fitParam.indxEndFit = i;
     fitParam.indxInitFit = fitParam.indxEndFit - winSize;
     fitParam.nFit = fitParam.indxEndFit - fitParam.indxInitFit + 1;
-    fitParam.indxMidFit =
-        (int)round((fitParam.indxInitFit + fitParam.indxEndFit) / 2);
+    fitParam.indxMidFit = (int)round((fitParam.indxInitFit + fitParam.indxEndFit) / 2);
 
-    memset((double *)dummy, 0,
-           sizeof(double) * glbParam->nBins_Ch[glbParam->chSel]);
-    RayleighFit((double *)pr, (double *)dataMol->prMol,
-                glbParam->nBins_Ch[glbParam->chSel], (strcFitParam *)&fitParam,
-                (double *)dummy);
-    // Fit( (double*)pr, (double*)dataMol->prMol,
-    // glbParam->nBins_Ch[glbParam->chSel] , "wB", "NOTall",
-    // (strcFitParam*)&fitParam, (double*)dummy ) ; if ( i==
-    // (glbParam->nBins_Ch[glbParam->chSel] -1) ) 	printf("\n Find_Max_Range(1)
-    // --> fitParam.indxInitFit= %d  fitParam.indxEndFit= %d  fitParam.R2= %lf",
-    // fitParam.indxInitFit, fitParam.indxEndFit, fitParam.R2 ) ;
+    memset((double *)dummy, 0, sizeof(double) * glbParam->nBins_Ch[glbParam->chSel]);
+    RayleighFit((double*)pr, (double*)dataMol->prMol[glbParam->indxCh_to_process], glbParam->nBins_Ch[glbParam->chSel], (strcFitParam *)&fitParam, (double *)dummy);
+    // Fit( (double*)pr, (double*)dataMol->prMol, glbParam->nBins_Ch[glbParam->chSel] , "wB", "NOTall", (strcFitParam*)&fitParam, (double*)dummy ) ; 
+    // if ( i==(glbParam->nBins_Ch[glbParam->chSel] -1) ) 	
+    //  printf("\n Find_Max_Range(1) --> fitParam.indxInitFit= %d  fitParam.indxEndFit= %d  fitParam.R2= %lf", fitParam.indxInitFit, fitParam.indxEndFit, fitParam.R2 ) ;
 
     // if ( (fitParam.R2 >R2_NO_Signal) && (dataMol->last_Indx_Bkg_Low <0) &&
     // (fitParam.m >0) )
@@ -318,31 +218,17 @@ void CLidar_Operations::Find_Max_Range(double *pr, strcMolecularData *dataMol,
     // 	}
     // }
 
-    if ((fitParam.R2_adj > R2_Max_Range) &&
-        (dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] < 0) &&
-        (fitParam.m > 0)) {
-      dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] =
-          fitParam.indxInitFit;
-      dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] =
-          fitParam.indxEndFit;
-      dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] =
-          round((dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] +
-                 glbParam->nBins_Ch[glbParam->chSel] -
-                 glbParam->indxOffset[glbParam->chSel]) /
-                2);
-      dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] =
-          glbParam->nBins_Ch[glbParam->chSel] - 1 -
-          glbParam->indxOffset[glbParam->chSel];
-      // printf("\n Find_Max_Range(3) setting dataMol->last_Indx_Mol_Low ->
-      // fitParam.indxInitFit= %d  fitParam.indxEndFit= %d  fitParam.R2= %lf",
-      // fitParam.indxInitFit, fitParam.indxEndFit, fitParam.R2 ) ;
+    if ((fitParam.R2_adj > R2_Max_Range) && (dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] < 0) && (fitParam.m > 0)) 
+    {
+      dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] = fitParam.indxInitFit;
+      dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] = fitParam.indxEndFit;
+      dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] = round((dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] + glbParam->nBins_Ch[glbParam->chSel] - glbParam->indxOffset[glbParam->chSel]) / 2);
+      dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] = glbParam->nBins_Ch[glbParam->chSel] - 1 - glbParam->indxOffset[glbParam->chSel];
+      // printf("\n Find_Max_Range(3) setting dataMol->last_Indx_Mol_Low -> fitParam.indxInitFit= %d  fitParam.indxEndFit= %d  fitParam.R2= %lf", fitParam.indxInitFit, fitParam.indxEndFit, fitParam.R2 ) ;
 
-      // IF THE BACKGROUND RANGE IS TOO SMALL, THEN IT IS NOT CONSIDERED.
-      // THIS HAPPENS WHEN THE MOLECULAR SIGNAL IS TOO CLOSE TO THE END OF THE
-      // RANGE AND NO CONSTANT BACKGROUND IS FOUND.
-      if ((dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] -
-           dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel]) <
-          winSize) {
+      // IF THE BACKGROUND RANGE IS TOO SMALL, THEN IT IS NOT CONSIDERED. THIS HAPPENS WHEN THE MOLECULAR SIGNAL IS TOO CLOSE TO THE END OF THE RANGE AND NO CONSTANT BACKGROUND IS FOUND.
+      if ((dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] - dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel]) < winSize) 
+      {
         dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] = -1;
         dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] = -1;
       }
@@ -359,10 +245,9 @@ void CLidar_Operations::Find_Max_Range(double *pr, strcMolecularData *dataMol,
     // dataMol->last_Indx_Bkg_Low \n") ;
     // }
 
-    if (dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] > 0) {
-      // printf("\n Find_Max_Range(5) ==> exiting with fitparam.R2_adj= %lf --
-      // Max Range: %lf \n", fitParam.R2_adj, dataMol->last_Indx_Mol_High
-      // *glbParam->dzr ) ;
+    if (dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] > 0) 
+    {
+      // printf("\n Find_Max_Range(5) ==> exiting with fitparam.R2_adj= %lf -- Max Range: %lf \n", fitParam.R2_adj, dataMol->last_Indx_Mol_High * glbParam->dzr ) ;
       break;
     }
   } // for ( int i = indxInit_Search ; i >=(glbParam->indxInitSig +winSize) ;
@@ -382,55 +267,33 @@ void CLidar_Operations::Find_Max_Range(double *pr, strcMolecularData *dataMol,
   // glbParam->nBins_Ch[glbParam->chSel] -1 ;
   // }
 
-  glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] =
-      dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel];
-  glbParam->rEndSig_ev_ch[glbParam->evSel][glbParam->chSel] =
-      glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] *
-      glbParam->dr;
+  glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] = dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel];
+  glbParam->rEndSig_ev_ch[glbParam->evSel][glbParam->chSel] = glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] * glbParam->dr;
 
-  printf(
-      "CLidar_Operations::Find_Max_Range() --> ev: %d \n\t\t\t "
-      "dataMol->last_Indx_Mol_Low[m]= %lf \t dataMol->last_Indx_Mol_High[m]= "
-      "%lf \n\t\t\t dataMol->last_Indx_Bkg_Low[m]= %lf \t "
-      "dataMol->last_Indx_Bkg_High[m]= %lf \n",
-      glbParam->evSel,
-      dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] *
-          glbParam->dzr,
-      dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] *
-          glbParam->dzr,
-      dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] *
-          glbParam->dzr,
-      dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] *
-          glbParam->dzr);
+  printf("CLidar_Operations::Find_Max_Range() --> ev: %d \n\t\t\t dataMol->last_Indx_Mol_Low[m]= %lf \t dataMol->last_Indx_Mol_High[m]= %lf \n\t\t\t dataMol->last_Indx_Bkg_Low[m]= %lf \t dataMol->last_Indx_Bkg_High[m]= %lf \n",
+      glbParam->evSel, dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] * glbParam->dzr, dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] * glbParam->dzr, dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] * glbParam->dzr, dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] * glbParam->dzr);
 } // void CLidar_Operations::Find_Max_Range( double *pr, double *prMol,
   // strcGlobalParameters *glbParam )
 
-void CLidar_Operations::Find_Max_Mol_Range(double *pr,
-                                           strcMolecularData *dataMol,
-                                           strcGlobalParameters *glbParam,
-                                           int avg_points) {
-  dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] = (int)-1;
-  dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] = (int)-1;
-  dataMol->last_Range_Mol_Low[glbParam->evSel][glbParam->chSel] = (double)-1.0;
+void CLidar_Operations::Find_Max_Mol_Range(double *pr, strcMolecularData *dataMol, strcGlobalParameters *glbParam, int avg_points) 
+{
+  dataMol->last_Indx_Mol_Low  [glbParam->evSel][glbParam->chSel] = (int)-1;
+  dataMol->last_Indx_Mol_High [glbParam->evSel][glbParam->chSel] = (int)-1;
+  dataMol->last_Range_Mol_Low [glbParam->evSel][glbParam->chSel] = (double)-1.0;
   dataMol->last_Range_Mol_High[glbParam->evSel][glbParam->chSel] = (double)-1.0;
 
   // IF THE BACKGROUND RANGES ARE SET IN AUTOMATIC MODE: RESET THE VARIABLES
-  if ((glbParam->range_Bkg_Start < 0) || (glbParam->range_Bkg_Stop < 0) ||
-      (glbParam->range_Bkg_Start >
-       glbParam->range_Bkg_Stop)) { // BACKGROUND RANGES SET IN AUTOMATIC MODE
-                                    // AND MUST BE FILLED IN THIS METHOD
-    dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] = (int)-1;
-    dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] = (int)-1;
-    dataMol->last_Range_Bkg_Low[glbParam->evSel][glbParam->chSel] =
-        (double)-1.0;
-    dataMol->last_Range_Bkg_High[glbParam->evSel][glbParam->chSel] =
-        (double)-1.0;
-  } else { // BACKGROUND RANGES SET IN FIXED MODE. SET THE VALUES FROM THE
-           // CONFIGURATION FILE (ALREADY LOADED IN glbParam)
-    dataMol->last_Range_Bkg_Low[glbParam->evSel][glbParam->chSel] =
-        (double)glbParam->range_Bkg_Start;
-    dataMol->last_Range_Bkg_High[glbParam->evSel][glbParam->chSel] =
-        (double)glbParam->range_Bkg_Stop;
+  if ((glbParam->range_Bkg_Start < 0) || (glbParam->range_Bkg_Stop < 0) || (glbParam->range_Bkg_Start > glbParam->range_Bkg_Stop))
+  { // BACKGROUND RANGES SET IN AUTOMATIC MODE AND MUST BE FILLED IN THIS METHOD
+    dataMol->last_Indx_Bkg_Low  [glbParam->evSel][glbParam->chSel] = (int)-1;
+    dataMol->last_Indx_Bkg_High [glbParam->evSel][glbParam->chSel] = (int)-1;
+    dataMol->last_Range_Bkg_Low [glbParam->evSel][glbParam->chSel] = (double)-1.0;
+    dataMol->last_Range_Bkg_High[glbParam->evSel][glbParam->chSel] = (double)-1.0;
+  }
+  else 
+  { // BACKGROUND RANGES SET IN FIXED MODE. SET THE VALUES FROM THE CONFIGURATION FILE (ALREADY LOADED IN glbParam)
+    dataMol->last_Range_Bkg_Low [glbParam->evSel][glbParam->chSel] = (double)glbParam->range_Bkg_Start;
+    dataMol->last_Range_Bkg_High[glbParam->evSel][glbParam->chSel] = (double)glbParam->range_Bkg_Stop;
   }
 
   double bkg_mean = (double)0.0;
@@ -439,87 +302,63 @@ void CLidar_Operations::Find_Max_Mol_Range(double *pr,
   // CHECK IF THE SIGNAL IS ALREADY BACKGROUND CORRECTED
   bkg_mean = (double)0.0;
   bkg_std = (double)0.0;
+
   // MEAN VALUE OF THE LAST 100 BINS
-  for (int j = (glbParam->nBins_Ch_eff[glbParam->chSel] - 100);
-       j <= glbParam->nBins_Ch_eff[glbParam->chSel]; j++)
+  for (int j = (glbParam->nBins_Ch_eff[glbParam->chSel] - 100); j <= glbParam->nBins_Ch_eff[glbParam->chSel]; j++)
     bkg_mean = bkg_mean + pr[j];
   bkg_mean = bkg_mean / 100;
+
   // STANDARD DEVIATION OF THE LAST 100 BINS
-  for (int j = (glbParam->nBins_Ch_eff[glbParam->chSel] - 100);
-       j <= glbParam->nBins_Ch_eff[glbParam->chSel]; j++)
+  for (int j = (glbParam->nBins_Ch_eff[glbParam->chSel] - 100); j <= glbParam->nBins_Ch_eff[glbParam->chSel]; j++)
     bkg_std = bkg_std + (pr[j] - bkg_mean) * (pr[j] - bkg_mean);
   bkg_std = bkg_std / 100;
   bkg_std = sqrt(bkg_std);
+
   // CHECK IF THE BACKGROUND HAS BEEN ALREADY CORRECTED
-  memset((double *)pr_misc, 0,
-         sizeof(double) * glbParam->nBins_Ch[glbParam->chSel]);
-  // if ( ((bkg_mean+bkg_std) >0) && ((bkg_mean-bkg_std) <0) ) // BACKGROUND
-  // ALREADY CORRECTED 	for ( int i=0 ; i<glbParam->nBins_Ch_eff[glbParam->chSel]
-  // ; i++ ) 	pr_misc[i] = (double) pr[i] ; else // BACKGROUND NOT CORRECTED
+  memset((double *)pr_misc, 0, sizeof(double) * glbParam->nBins_Ch[glbParam->chSel]);
+  // if ( ((bkg_mean+bkg_std) >0) && ((bkg_mean-bkg_std) <0) ) // BACKGROUND ALREADY CORRECTED 	
+  //  for ( int i=0 ; i<glbParam->nBins_Ch_eff[glbParam->chSel] ; i++ ) 	pr_misc[i] = (double) pr[i] ; else // BACKGROUND NOT CORRECTED
   for (int i = 0; i < glbParam->nBins_Ch_eff[glbParam->chSel]; i++)
     pr_misc[i] = (double)(pr[i] - bkg_mean);
 
-  memset((double *)prS, 0,
-         sizeof(double) * glbParam->nBins_Ch[glbParam->chSel]);
+  memset((double *)prS, 0, sizeof(double) * glbParam->nBins_Ch[glbParam->chSel]);
   if (avg_points > 1)
-    smooth((double *)pr_misc, (int)0,
-           (int)(glbParam->nBins_Ch_eff[glbParam->chSel] - 1), (int)avg_points,
-           (double *)prS);
+    smooth((double *)pr_misc, (int)0, (int)(glbParam->nBins_Ch_eff[glbParam->chSel] - 1), (int)avg_points, (double *)prS);
   else
     for (int i = 0; i < glbParam->nBins_Ch_eff[glbParam->chSel]; i++)
       prS[i] = (double)pr_misc[i];
 
-  findIndxFirstNeg(
-      (double *)prS, (int)glbParam->indxInitSig,
-      (int)(glbParam->nBins_Ch_eff[glbParam->chSel] - 1),
-      (int *)(&dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel]),
-      (double *)&bkg_mean);
-  glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] =
-      dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel];
-  glbParam->rEndSig_ev_ch[glbParam->evSel][glbParam->chSel] =
-      glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] *
-      glbParam->dr;
+  findIndxFirstNeg( (double *)prS, (int)glbParam->indxInitSig, (int)(glbParam->nBins_Ch_eff[glbParam->chSel] - 1), (int *)(&dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel]), (double *)&bkg_mean);
+  glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] = dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel];
+  glbParam->rEndSig_ev_ch[glbParam->evSel][glbParam->chSel] = glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] * glbParam->dr;
 
-  dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] =
-      (int)dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] -
-      (int)round(1000 / glbParam->dr);
-  dataMol->last_Range_Mol_High[glbParam->evSel][glbParam->chSel] =
-      (double)(dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] *
-               glbParam->dzr);
+  dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel]   = (int)dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] - (int)round(1000 / glbParam->dr);
+  dataMol->last_Range_Mol_High[glbParam->evSel][glbParam->chSel] = (double)(dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] * glbParam->dzr);
 
-  if ((glbParam->range_Bkg_Start < 0) || (glbParam->range_Bkg_Stop < 0) ||
-      (glbParam->range_Bkg_Start >
-       glbParam->range_Bkg_Stop)) { // IF THE MAXIMUN RANGE IS SET AUTOMATICALLY
-                                    // ---> SET THE BACKGROUND LIMITS
+  if ((glbParam->range_Bkg_Start < 0) || (glbParam->range_Bkg_Stop < 0) || (glbParam->range_Bkg_Start > glbParam->range_Bkg_Stop)) 
+  { // IF THE MAXIMUN RANGE IS SET AUTOMATICALLY ---> SET THE BACKGROUND LIMITS
     // CHECK THE ROOM BETWEEN NUMBERS OF BINS AND last_Indx_Mol_High
-    if ((glbParam->nBins_Ch_eff[glbParam->chSel] -
-         dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel]) > 100) {
-      glbParam->nBinsBkg =
-          (glbParam->nBins_Ch_eff[glbParam->chSel] -
-           dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel]) /
-          2;
-      dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] =
-          glbParam->nBins_Ch_eff[glbParam->chSel] - 1;
-      dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] =
-          dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] -
-          glbParam->nBinsBkg;
-      dataMol->last_Range_Bkg_High[glbParam->evSel][glbParam->chSel] =
-          dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] *
-          glbParam->dzr;
-      dataMol->last_Range_Bkg_Low[glbParam->evSel][glbParam->chSel] =
-          dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] *
-          glbParam->dzr;
+    if ((glbParam->nBins_Ch_eff[glbParam->chSel] - dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel]) > 100) 
+    {
+      glbParam->nBinsBkg = (glbParam->nBins_Ch_eff[glbParam->chSel] - dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel]) / 2;
+      dataMol->last_Indx_Bkg_High [glbParam->evSel][glbParam->chSel] = glbParam->nBins_Ch_eff[glbParam->chSel] - 1;
+      dataMol->last_Indx_Bkg_Low  [glbParam->evSel][glbParam->chSel] = dataMol->last_Indx_Bkg_High [glbParam->evSel][glbParam->chSel] - glbParam->nBinsBkg;
+      dataMol->last_Range_Bkg_High[glbParam->evSel][glbParam->chSel] = dataMol->last_Indx_Bkg_High [glbParam->evSel][glbParam->chSel] * glbParam->dzr;
+      dataMol->last_Range_Bkg_Low [glbParam->evSel][glbParam->chSel] = dataMol->last_Indx_Bkg_Low  [glbParam->evSel][glbParam->chSel] * glbParam->dzr;
       // printf( "\n CLidar_Operations::Find_Max_Mol_Range() (%lf)==>
       // last_Range_Bkg_Low= %lf  \t last_Range_Bkg_High= %lf\n",
       // 								dataMol->last_Range_Mol_High[glbParam->evSel][glbParam->chSel],
       // 								dataMol->last_Range_Bkg_Low[glbParam->evSel][glbParam->chSel],
       // dataMol->last_Range_Bkg_High[glbParam->evSel][glbParam->chSel] ) ;
-    } else {
+    }
+    else 
+    {
       // glbParam->nBinsBkg = 100 ;
-      dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] = -10;
-      dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] = -10;
+      dataMol->last_Indx_Bkg_High [glbParam->evSel][glbParam->chSel] = -10;
+      dataMol->last_Indx_Bkg_Low  [glbParam->evSel][glbParam->chSel] = -10;
       dataMol->last_Range_Bkg_High[glbParam->evSel][glbParam->chSel] = -10;
-      dataMol->last_Range_Bkg_Low[glbParam->evSel][glbParam->chSel] = -10;
+      dataMol->last_Range_Bkg_High[glbParam->evSel][glbParam->chSel] = -10;
+      dataMol->last_Range_Bkg_Low [glbParam->evSel][glbParam->chSel] = -10;
       // printf( "\n CLidar_Operations::Find_Max_Mol_Range() ==> WARNING!!!:
       // Modulated lidar signal at the end of the range. MEAN method for
       // background correction is blocked." ) ;
@@ -534,8 +373,7 @@ void CLidar_Operations::Find_Max_Mol_Range(double *pr,
   // dataMol->last_Indx_Mol_High*dr= %lf \n", glbParam->chSel ,
   // dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel]* glbParam->dr
   // ) ;
-} // void CLidar_Operations::Find_Max_Mol_Range( double *pr, strcMolecularData
-  // *dataMol, strcGlobalParameters *glbParam )
+} // void CLidar_Operations::Find_Max_Mol_Range( double *pr, strcMolecularData *dataMol, strcGlobalParameters *glbParam )
 
 void CLidar_Operations::Find_Ref_Range( double *pr2_i, strcGlobalParameters *glbParam, strcMolecularData *dataMol, int *indxRef_Fernald_Start, int *indxRef_Fernald_Stop) 
 {
@@ -558,7 +396,8 @@ void CLidar_Operations::Find_Ref_Range( double *pr2_i, strcGlobalParameters *glb
 
   int   nSteps   = glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] - nWinSize +1 ;
   strcFitParam	fitParam  ; 
-  double		*stdPr2	    		= (double*) new double  [nSteps] 	        ; for (int i = 0; i < nSteps; i++)  stdPr2[i] = DBL_MAX;
+  double		*stdPr2 = (double*) new double  [nSteps] 	;
+    for (int i = 0; i < nSteps; i++)  stdPr2[i] = DBL_MAX;
   memset( (double*)pr_misc, 0, sizeof(double)*glbParam->nBins) ;
 
   // FIND THE LOWEST MOLECULAR RANGES USING A WINDOWS OF nWinSize POINTS
@@ -569,7 +408,8 @@ void CLidar_Operations::Find_Ref_Range( double *pr2_i, strcGlobalParameters *glb
     fitParam.indxEndFit  = fitParam.indxInitFit + nWinSize ;
     fitParam.nFit	    	 = fitParam.indxEndFit  - fitParam.indxInitFit +1 ;
 
-      RayleighFit ( (double*)&pr2_i[0], (double*)&dataMol->pr2Mol_avg[0], fitParam.nFit, (strcFitParam*)&fitParam, (double*)pr_misc ) ;
+      RayleighFit ( (double*)&pr2_i[0], (double*)&dataMol->pr2Mol_avg[glbParam->indxCh_to_process][0], fitParam.nFit, (strcFitParam*)&fitParam, (double*)pr_misc ) ;
+      // RayleighFit ( (double*)&pr2_i[0], (double*)&dataMol->pr2Mol_avg[glbParam->chSel][0], fitParam.nFit, (strcFitParam*)&fitParam, (double*)pr_misc ) ;
       stdPr2[i] = fitParam.std ;
   }
   findIndxMin( (double*)stdPr2, (int)0, (int)(nSteps -1), (int*)&indxMin_Std, (double*)(&minStd) ) ;
@@ -590,19 +430,19 @@ void CLidar_Operations::Layer_Mask(const double *pr, strcMolecularData *dataMol,
   // pr IS ALREADY BACKGROUND CORRECTED
   if (avg_Points_Cloud_Mask > 1) 
   {
-    smooth((double *)pr             , (int)0, (int)(glbParam->nBins - 1), (int)avg_Points_Cloud_Mask, (double *)prS);
-    smooth((double *)glbParam->r    , (int)0, (int)(glbParam->nBins - 1), (int)avg_Points_Cloud_Mask, (double *)glbParam->r_avg);
-    smooth((double *)dataMol->prMol , (int)0, (int)(glbParam->nBins - 1), (int)avg_Points_Cloud_Mask, (double *)dataMol->prMol_avg);
-    smooth((double *)dataMol->pr2Mol, (int)0, (int)(glbParam->nBins - 1), (int)avg_Points_Cloud_Mask, (double *)dataMol->pr2Mol_avg);
+    smooth((double*)pr             , (int)0, (int)(glbParam->nBins - 1), (int)avg_Points_Cloud_Mask, (double *)prS);
+    smooth((double*)glbParam->r    , (int)0, (int)(glbParam->nBins - 1), (int)avg_Points_Cloud_Mask, (double *)glbParam->r_avg);
+    smooth((double*)dataMol->prMol [glbParam->indxCh_to_process], (int)0, (int)(glbParam->nBins - 1), (int)avg_Points_Cloud_Mask, (double*)dataMol->prMol_avg [glbParam->indxCh_to_process]) ;
+    smooth((double*)dataMol->pr2Mol[glbParam->indxCh_to_process], (int)0, (int)(glbParam->nBins - 1), (int)avg_Points_Cloud_Mask, (double*)dataMol->pr2Mol_avg[glbParam->indxCh_to_process]) ;
   }
   else
   {
     for (int b = 0; b < glbParam->nBins; b++) 
     {
-      prS[b]                 = (double)pr[b];
-      dataMol->prMol_avg[b]  = dataMol->prMol[b];
-      dataMol->pr2Mol_avg[b] = dataMol->pr2Mol[b];
-      glbParam->r_avg[b]     = glbParam->r[b];
+      prS[b]                                  = (double)pr[b] ;
+      dataMol->prMol_avg [glbParam->indxCh_to_process][b] = dataMol->prMol [glbParam->indxCh_to_process ][b] ;
+      dataMol->pr2Mol_avg[glbParam->indxCh_to_process][b] = dataMol->pr2Mol[glbParam->indxCh_to_process][b] ;
+      glbParam->r_avg                     [b] = glbParam->r                     [b] ;
     }
   }
  
@@ -619,10 +459,12 @@ void CLidar_Operations::Layer_Mask(const double *pr, strcMolecularData *dataMol,
   //   fitParam.std += pow(prS[j], 2); // prS IS ALREADY BACGROUND CORRECTED THATS WHY THE MEAN IS NOT SUBSTRACTED TO THE prS.
   // fitParam.std = sqrt(fitParam.std / (fitParam.nFit - 1));
 
-  double  rayFit_gap = 0.0 ;
+  double  rayFit_gap_1 = 0.0 ;
   int     indxMax = 0 ;
-  findIndxMax( (double*)&prS[0], (int)fitParam.indxInitFit, (int)fitParam.indxEndFit, (int*)&indxMax, (double*)&rayFit_gap ) ;
-  // rayFit_gap = ( rayFit_gap + fitParam.std ) /2 ;
+  findIndxMax( (double*)&prS[0], (int)fitParam.indxInitFit, (int)fitParam.indxEndFit, (int*)&indxMax, (double*)&rayFit_gap_1 ) ;
+  double  rayFit_gap_2 = 0.0 ;
+  findIndxMin( (double*)&prS[0], (int)fitParam.indxInitFit, (int)fitParam.indxEndFit, (int*)&indxMax, (double*)&rayFit_gap_2 ) ;
+  double rayFit_gap = rayFit_gap_1 + fabs( (long double) rayFit_gap_2)  ;
 
   // SET THE INITIAL FITTING RANGES FOR THE LAYER DETECTION ALGORITHM
   fitParam.indxEndFit  = glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] - deltaNorm;
@@ -633,7 +475,7 @@ void CLidar_Operations::Layer_Mask(const double *pr, strcMolecularData *dataMol,
   while (fitParam.indxInitFit >= glbParam->indxInitSig)
   {
     memset((double*)pr_misc, 0, sizeof(double)*glbParam->nBins);
-    RayleighFit((double*)prS, (double*)dataMol->prMol_avg, glbParam->nBins, (strcFitParam*)&fitParam, (double*)pr_misc);
+    RayleighFit((double*)prS, (double*)dataMol->prMol_avg[glbParam->indxCh_to_process], glbParam->nBins, (strcFitParam*)&fitParam, (double*)pr_misc);
 
     for (int j = fitParam.indxInitFit; j < glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel]; j++) 
     {
@@ -659,8 +501,8 @@ void CLidar_Operations::Layer_Mask(const double *pr, strcMolecularData *dataMol,
   {
     compute_pbl_mask.assign("YES");
     fitParam.indxInitFit = (int)-10;
-    fitParam.indxEndFit = (int)-10;
-    fitParam.indxMidFit = (int)-10;
+    fitParam.indxEndFit  = (int)-10;
+    fitParam.indxMidFit  = (int)-10;
     fitParam.nFit = fitParam.indxEndFit - fitParam.indxInitFit + 1;
   }
 
@@ -824,22 +666,43 @@ void CLidar_Operations::GetCloudLimits(strcGlobalParameters *glbParam)
 
 void CLidar_Operations::FilterThinClouds(strcGlobalParameters *glbParam, int *layer_mask) 
 {
-  for (int b = 0;
-       b <= (glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] -
-             CLOUD_MIN_THICK - 1);
-       b++) {
-    if ((layer_mask[b] == (int)0) && (layer_mask[b + 1] == (int)BIN_CLOUD)) {
-      int sum_lay = 0;
-      sum_int((int *)layer_mask, (int)(b + 1), (int)(b + CLOUD_MIN_THICK),
-              (int *)&sum_lay);
+  int end = glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel];
+  int count = 0;
+  int start_idx = -1;
 
-      if (sum_lay < CLOUD_MIN_THICK) {
-        for (int k = (b + 1); k <= (b + CLOUD_MIN_THICK); k++)
-          layer_mask[k] = (int)0;
-      } else if (layer_mask[b + CLOUD_MIN_THICK + 1] == (int)0) {
-        for (int k = (b + 1); k <= (b + CLOUD_MIN_THICK); k++)
-          layer_mask[k] = (int)0;
+  for (int i = 0; i < end; i++) 
+  {
+    if (layer_mask[i] == (int)BIN_CLOUD) 
+    {
+      if (start_idx == -1) 
+      {
+        start_idx = i;
       }
+      count++;
+    } 
+    else 
+    {
+      if (start_idx != -1) 
+      {
+        if (count < CLOUD_MIN_THICK) 
+        {
+          for (int k = start_idx; k < i; k++) 
+          {
+            layer_mask[k] = (int)0;
+          }
+        }
+        start_idx = -1;
+        count = 0;
+      }
+    }
+  }
+
+  // Check the last run in case the array ends with a cloud
+  if (start_idx != -1 && count < CLOUD_MIN_THICK) 
+  {
+    for (int k = start_idx; k < end; k++) 
+    {
+      layer_mask[k] = (int)0;
     }
   }
 }
@@ -874,7 +737,7 @@ void CLidar_Operations::Get_PBL_Mask( double *pr2_i, strcGlobalParameters *glbPa
     fitParam.indxEndFit  = fitParam.indxInitFit + nWinSize ;
     fitParam.nFit	    	 = fitParam.indxEndFit  - fitParam.indxInitFit +1 ;
 
-      RayleighFit ( (double*)&pr2_i[0], (double*)&dataMol->pr2Mol_avg[0], fitParam.nFit, (strcFitParam*)&fitParam, (double*)pr_misc ) ;
+      RayleighFit ( (double*)&pr2_i[0], (double*)&dataMol->pr2Mol_avg[glbParam->indxCh_to_process][0], fitParam.nFit, (strcFitParam*)&fitParam, (double*)pr_misc ) ;
       stdPr2[i] = fitParam.std ;
   }
   findIndxMin( (double*)stdPr2, (int)0, (int)(nSteps -1), (int*)&indxMin_Std, (double*)(&minStd) ) ;
@@ -886,7 +749,7 @@ void CLidar_Operations::Get_PBL_Mask( double *pr2_i, strcGlobalParameters *glbPa
   // memset( (double*)prFit, 0, sizeof(double)*glbParam->nBins ) ;
   memset( (double*)pr_misc, 0, sizeof(double)*glbParam->nBins ) ;
 
-  RayleighFit( (double*)&pr2_i[0], (double*)&dataMol->pr2Mol_avg[0], fitParam.indxInitFit+1, (strcFitParam*)&fitParam, (double*)pr_misc ) ;
+  RayleighFit( (double*)&pr2_i[0], (double*)&dataMol->pr2Mol_avg[glbParam->indxCh_to_process][0], fitParam.indxInitFit+1, (strcFitParam*)&fitParam, (double*)pr_misc ) ;
 
   // MASKING THE PBL
   for (int i = glbParam->indxInitSig; i < fitParam.indxEndFit; i++) 
@@ -915,7 +778,7 @@ void CLidar_Operations::Remove_Bkg_Mol_Range(double *pr, strcGlobalParameters *g
   fitParam.nFit = fitParam.indxEndFit - fitParam.indxInitFit + 1;
   int i = 0;
   do {
-      Fit((double *)&pr[0], (double *)&(dataMol->prMol[0]), fitParam.nFit, "wB", "NOTall", (strcFitParam *)&fitParam, (double *)prFit);
+      Fit((double *)&pr[0], (double*)&(dataMol->prMol[glbParam->indxCh_to_process][0]), fitParam.nFit, "wB", "NOTall", (strcFitParam *)&fitParam, (double *)prFit);
       R2[i] = fitParam.R2;
       indxRef_Stop[i] = fitParam.indxEndFit;
       // printf( "\nRange Stop[i]= %lf \t R2[i]= %lf",
@@ -951,7 +814,7 @@ void CLidar_Operations::Bias_Substraction_Mean(double *sig, strcMolecularData *d
   }
   else
   { // BACKGROUND RANGE IS SET BY THE USER
-    dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel]  = (int)round(glbParam->range_Bkg_Start / glbParam->dr);
+    dataMol->last_Indx_Bkg_Low [glbParam->evSel][glbParam->chSel] = (int)round(glbParam->range_Bkg_Start / glbParam->dr);
     dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] = (int)round(glbParam->range_Bkg_Stop  / glbParam->dr);
   }
 
@@ -961,18 +824,21 @@ void CLidar_Operations::Bias_Substraction_Mean(double *sig, strcMolecularData *d
   // THE BIAS IS OBTAINED FROM THE FIT METHOD
   if ((dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] < 0) && (dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] < 0))
   {
-    printf("\nBias_Substraction_Mean() ==> Channel %d ==> Moved to FIT method due to modulation in the end of the recorded lidar signal.\n", glbParam->chSel);
-    Bias_Substraction_MolFit((strcMolecularData *)dataMol, (const double *)sig, (strcGlobalParameters *)glbParam, (double *)pr_noBias);
+    printf("\n\033[31m[WARNING] Bias_Substraction_Mean(): Inconsistencies detected in channel %d while detecting its maximum range.\033[0m\n", glbParam->chSel);
+    printf("\033[31m          Results could be affected or the execution interrupted. Please check the lidar signal for this channel.\033[0m\n");
+    // Bias_Substraction_MolFit((strcMolecularData*)dataMol, (const double*)sig, (strcGlobalParameters*)glbParam, (double*)pr_noBias);
+    dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] = glbParam->nBins_Ch_eff[glbParam->chSel]-1 ;
+    dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel]  = dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] - 500 ;
   }
-  else
-  { // CALCULATE THE MEAN VALUE OF THE BACKGROUND AND SUBSTRACT IT FROM THE SIGNAL.
+  // else
+  // { // CALCULATE THE MEAN VALUE OF THE BACKGROUND AND SUBSTRACT IT FROM THE SIGNAL.
     for (int j = dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel]; j <= dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel]; j++)
       bkgMean = bkgMean + sig[j];
 
     bkgMean = bkgMean / (dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] - dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] + 1);
     for (int i = 0; i < glbParam->nBins_Ch_eff[glbParam->chSel]; i++)
       pr_noBias[i] = (double)(sig[i] - bkgMean);
-  }
+  // }
   // printf("\n CLidar_Operations::Bias_Substraction_Mean() -> biasMean= %lf",
   // bkgMean ) ; printf("\n CLidar_Operations::Bias_Substraction_Mean()[%d][%d]
   // -> dataMol->last_Indx_Bkg_Low[m]= %lf \t dataMol->last_Indx_Bkg_High[m]=
@@ -983,48 +849,35 @@ void CLidar_Operations::Bias_Substraction_Mean(double *sig, strcMolecularData *d
   // *glbParam->dzr ) ;
 }
 
-void CLidar_Operations::Bias_Substraction_MolFit(strcMolecularData *dataMol,
-                                                 const double *prEl,
-                                                 strcGlobalParameters *glbParam,
-                                                 double *pr_no_DarkCur) {
-  if ((glbParam->range_Bkg_Start < 0) || (glbParam->range_Bkg_Stop < 0) ||
-      (glbParam->range_Bkg_Start > glbParam->range_Bkg_Stop)) {
+void CLidar_Operations::Bias_Substraction_MolFit(CMolecularData *oMolData, const double *prEl, strcGlobalParameters *glbParam, double *pr_no_DarkCur) 
+{
+  if ((glbParam->range_Bkg_Start < 0) || (glbParam->range_Bkg_Stop < 0) || (glbParam->range_Bkg_Start > glbParam->range_Bkg_Stop)) 
+  {
     if (glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] < 0)
-      Find_Max_Mol_Range((double *)prEl, (strcMolecularData *)dataMol,
-                         (strcGlobalParameters *)glbParam,
-                         (int)avg_Points_Cloud_Mask);
-  } else {
+      Find_Max_Mol_Range((double *)prEl, (strcMolecularData*)&oMolData->dataMol, (strcGlobalParameters *)glbParam, (int)avg_Points_Cloud_Mask);
+  } 
+  else 
+  {
     // BACKGROUND RANGE IS SET BY THE USER. RUN Find_Max_Mol_Range() FOR FILLING
     // THE VARIABLES dataMol->last_Indx_Bkg_Low dataMol->last_Indx_Bkg_High
     if (glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] < 0)
-      Find_Max_Mol_Range((double *)prEl, (strcMolecularData *)dataMol,
-                         (strcGlobalParameters *)glbParam,
-                         (int)avg_Points_Cloud_Mask);
-    dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] =
-        (int)round(glbParam->range_Bkg_Start / glbParam->dr);
-    dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] =
-        (int)round(glbParam->range_Bkg_Stop / glbParam->dr);
+      Find_Max_Mol_Range((double *)prEl, (strcMolecularData*)&oMolData->dataMol, (strcGlobalParameters *)glbParam, (int)avg_Points_Cloud_Mask);
+    oMolData->dataMol.last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel]  = (int)round(glbParam->range_Bkg_Start / glbParam->dr);
+    oMolData->dataMol.last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] = (int)round(glbParam->range_Bkg_Stop / glbParam->dr);
   }
 
   double Bias_Pr = 0.0;
 
-  if ((dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] < 0) &&
-      (dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] < 0))
-    Bias_Substraction_Auto((double *)prEl, (strcMolecularData *)dataMol,
-                           (strcGlobalParameters *)glbParam,
-                           (double *)pr_no_DarkCur, (double *)&Bias_Pr);
-  else {
-    fitParam.indxInitFit =
-        dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel];
-    fitParam.indxEndFit =
-        dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel];
+  if ((oMolData->dataMol.last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] < 0) && (oMolData->dataMol.last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] < 0))
+    Bias_Substraction_Auto((double *)prEl, (CMolecularData*)oMolData, (strcGlobalParameters *)glbParam, (double *)pr_no_DarkCur, (double *)&Bias_Pr);
+  else 
+  {
+    fitParam.indxInitFit = oMolData->dataMol.last_Indx_Mol_Low [glbParam->evSel][glbParam->chSel];
+    fitParam.indxEndFit  = oMolData->dataMol.last_Indx_Mol_High[glbParam->evSel][glbParam->chSel];
     fitParam.nFit = fitParam.indxEndFit - fitParam.indxInitFit + 1;
-    // printf("\nBias_Substraction_MolFit() ==> fitParam.indxInitFit[m]= %lf \t
-    // fitParam.indxEndFit[m]= %lf \n", fitParam.indxInitFit *glbParam->dzr,
-    // fitParam.indxEndFit*glbParam->dzr ) ;
+    // printf("\nBias_Substraction_MolFit() ==> fitParam.indxInitFit[m]= %lf \t fitParam.indxEndFit[m]= %lf \n", fitParam.indxInitFit *glbParam->dzr, fitParam.indxEndFit*glbParam->dzr ) ;
 
-    Fit((double *)prEl, (double *)dataMol->prMol, dataMol->nBins, "wB",
-        "NOTall", (strcFitParam *)&fitParam, (double *)dummy);
+    Fit((double *)prEl,(double*)&oMolData->dataMol.prMol[glbParam->indxCh_to_process], oMolData->dataMol.nBins, "wB", "NOTall", (strcFitParam *)&fitParam, (double *)dummy);
     for (int i = 0; i < glbParam->nBins_Ch_eff[glbParam->chSel]; i++)
       pr_no_DarkCur[i] = (double)(prEl[i] - fitParam.b);
   }
@@ -1032,16 +885,12 @@ void CLidar_Operations::Bias_Substraction_MolFit(strcMolecularData *dataMol,
          fitParam.b);
 }
 
-void CLidar_Operations::Bias_Substraction_Pre_Trigger(
-    double *sig, strcGlobalParameters *glbParam, double *pr_noBias) {
-  for (int i = 0; i < (glbParam->nBins_Ch[glbParam->chSel] -
-                       glbParam->indxOffset[glbParam->chSel]);
-       i++)
+void CLidar_Operations::Bias_Substraction_Pre_Trigger( double *sig, strcGlobalParameters *glbParam, double *pr_noBias) 
+{
+  for (int i = 0; i < (glbParam->nBins_Ch[glbParam->chSel] - glbParam->indxOffset[glbParam->chSel]); i++)
     pr_noBias[i] = (double)(sig[i] - bias_pre_trigger);
 
-  printf(
-      "\n CLidar_Operations::Bias_Substraction_Pre_Trigger() -> bias= %lf.\n",
-      bias_pre_trigger);
+  printf("\n CLidar_Operations::Bias_Substraction_Pre_Trigger() -> bias= %lf.\n",bias_pre_trigger);
 }
 
 void CLidar_Operations::Average_in_Time_Lidar_Profiles( strcGlobalParameters *glbParam, double ***dataFile, double ***dataFile_AVG, int *Raw_Data_Start_Time, int *Raw_Data_Stop_Time, int *Raw_Data_Start_Time_AVG, int *Raw_Data_Stop_Time_AVG) 
@@ -1196,23 +1045,12 @@ void CLidar_Operations::Lidar_Signals_Corrections( strcGlobalParameters *glbPara
             pr_corr[e][c][i] = (double)((double)pr_corr[e][c][i] / (double)(ovlp[c][i]));
         }
         // BIAS CORRECTION
-        // --------------------------------------------------------------
-        if (strcmp(glbParam->exeFile, "./lpp1") == 0)
-          oMolData->Fill_dataMol_L1((strcGlobalParameters *)glbParam);
-        else if (strcmp(glbParam->exeFile, "./lpp2") == 0)
-          oMolData->Fill_dataMol_L2((strcGlobalParameters *)glbParam);
-        else 
-        {
-          printf("\n\nLidar_Signals_Corrections(...): Error: Unknown executable file name: %s\n", glbParam->exeFile);
-          exit(1);
-        }
-
         // FIND THE MAXIMUM MOLECULAR RANGE IF IT HAS NOT BEEN SEARCHED BEFORE
         if (glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] < 0)
-          Find_Max_Mol_Range( (double *)pr_corr[e][c], (strcMolecularData *)&oMolData->dataMol, (strcGlobalParameters *)glbParam, (int)avg_Points_Cloud_Mask);
+          Find_Max_Mol_Range( (double*)pr_corr[e][c], (strcMolecularData*)&oMolData->dataMol, (strcGlobalParameters*)glbParam, (int)avg_Points_Cloud_Mask );
 
         printf("| Bias |  ");
-        BiasCorrection((double *)&pr_corr[e][c][0], (strcGlobalParameters *)glbParam, (strcMolecularData *)&oMolData->dataMol);
+        BiasCorrection((double *)&pr_corr[e][c][0], (strcGlobalParameters *)glbParam, (CMolecularData*)oMolData);
       } // if ( (glbParam->DAQ_Type[c] == 0) || (glbParam->DAQ_Type[c] == 1) )
 
       // LOAD IN THE RETURNED VARIABLES pr_corr AND pr2 THE CORRECTED SIGNALS
@@ -1220,6 +1058,10 @@ void CLidar_Operations::Lidar_Signals_Corrections( strcGlobalParameters *glbPara
         pr2[e][c][i] = (double)pr_corr[e][c][i] * pow(glbParam->r[i], 2);
     } // for ( int c=0 ; c <glbParam->nCh ; c++ )
   } // for ( int e=0 ; e <glbParam->nEventsAVG ; e++ )b
+
+  
+
+
 }
 
 void CLidar_Operations::Gluing_Procedure(strcGlobalParameters *glbParam, CMolecularData *oMolData, double ***pr_corr) 
@@ -1230,18 +1072,17 @@ void CLidar_Operations::Gluing_Procedure(strcGlobalParameters *glbParam, CMolecu
   ReadAnalysisParameter( (char *)glbParam->FILE_PARAMETERS, (const char *)"MAX_TOGGLE_RATE_MHZ",(const char *)"double", (double *)&glbParam->MAX_TOGGLE_RATE_MHZ);
   ReadAnalysisParameter( (char *)glbParam->FILE_PARAMETERS, (const char *)"MIN_TOGGLE_RATE_MHZ",(const char *)"double", (double *)&glbParam->MIN_TOGGLE_RATE_MHZ);
 
-  int nIndxsToGlue_Low_AN = ReadAnalysisParameter( (char *)glbParam->FILE_PARAMETERS, (const char *)"indx_Gluing_Low_AN", (const char *)"int", (int *)glbParam->indx_gluing_Low_AN);
+  int nIndxsToGlue_Low_AN   = ReadAnalysisParameter( (char *)glbParam->FILE_PARAMETERS, (const char *)"indx_Gluing_Low_AN"  ,(const char *)"int", (int *)glbParam->indx_gluing_Low_AN  );
   int nIndxsToGlue_High_PHO = ReadAnalysisParameter( (char *)glbParam->FILE_PARAMETERS, (const char *)"indx_Gluing_High_PHO",(const char *)"int", (int *)glbParam->indx_gluing_High_PHO);
   // CHECK IF THE GLUING INFORMATION IS CORRECTLY SET
 
-  if (((nIndxsToGlue_Low_AN == nIndxsToGlue_High_PHO) &&
-       (nIndxsToGlue_Low_AN > 0) && (nIndxsToGlue_High_PHO > 0)) &&
-      ((glbParam->MAX_TOGGLE_RATE_MHZ > 0) &&
-       (glbParam->MIN_TOGGLE_RATE_MHZ > 0) &&
-       (glbParam->MIN_TOGGLE_RATE_MHZ < glbParam->MAX_TOGGLE_RATE_MHZ))) {
+  if (((nIndxsToGlue_Low_AN == nIndxsToGlue_High_PHO) && (nIndxsToGlue_Low_AN > 0) && (nIndxsToGlue_High_PHO > 0)) &&
+      ((glbParam->MAX_TOGGLE_RATE_MHZ > 0) && (glbParam->MIN_TOGGLE_RATE_MHZ > 0) && (glbParam->MIN_TOGGLE_RATE_MHZ < glbParam->MAX_TOGGLE_RATE_MHZ))) 
+  {
     printf("\n\n========================================> Gluing <================================================================================\n");
     for (int c = 0; c < nIndxsToGlue_High_PHO; c++) 
     {
+      glbParam->chSel = c ;
       if ((glbParam->iLambda[glbParam->indx_gluing_Low_AN[c]] == glbParam->iLambda[glbParam->indx_gluing_High_PHO[c]]) &&
           (glbParam->DAQ_Type[glbParam->indx_gluing_Low_AN[c]] == 0) && (glbParam->DAQ_Type[glbParam->indx_gluing_High_PHO[c]] == 1)) 
       {
@@ -1250,14 +1091,14 @@ void CLidar_Operations::Gluing_Procedure(strcGlobalParameters *glbParam, CMolecu
         {
           glbParam->evSel = e;
           // Find_Gluing_Ranges( (strcGlobalParameters*)&glbParam, (double***)pr_corr ) ;
-          GluingLidarSignals((strcGlobalParameters *)glbParam, (double ***)pr_corr);
-
-          if (glbParam->indx_gluing_Low_AN[c] == glbParam->indxWL_PDL2[0])
-          {
-            glbParam->chSel = glbParam->indxWL_PDL2[0]; //!!!!!!!! poder seleccionar indxWL_PDL1 tambien
-            oMolData->Fill_dataMol_L2((strcGlobalParameters *)glbParam);
-            Find_Max_Mol_Range((double *)pr_corr[e][glbParam->indxWL_PDL2[0]], (strcMolecularData *)&oMolData->dataMol, (strcGlobalParameters *)glbParam, (int)avg_Points_Cloud_Mask);
-          } // if ( glbParam->indx_gluing_Low_AN[c] == glbParam->indxWL_PDL2 )
+          GluingLidarSignals((strcGlobalParameters*)glbParam, (double***)pr_corr);
+          Find_Max_Mol_Range((double *)pr_corr[e][c], (strcMolecularData *)&oMolData->dataMol, (strcGlobalParameters *)glbParam, (int)avg_Points_Cloud_Mask);
+          // if (glbParam->indx_gluing_Low_AN[c] == glbParam->indxWL_PDL2[0])
+          // {//!!!!!!!! no se que quise hacer aca.
+            // glbParam->chSel = glbParam->indxWL_PDL2[0]; 
+            // oMolData->Fill_dataMol_L2((strcGlobalParameters *)glbParam);
+            // Find_Max_Mol_Range((double *)pr_corr[e][glbParam->indxWL_PDL2[0]], (strcMolecularData *)&oMolData->dataMol, (strcGlobalParameters *)glbParam, (int)avg_Points_Cloud_Mask);
+          // } // if ( glbParam->indx_gluing_Low_AN[c] == glbParam->indxWL_PDL2 )
         }
       }
       else 
@@ -1281,22 +1122,16 @@ void CLidar_Operations::Gluing_Procedure(strcGlobalParameters *glbParam, CMolecu
   }
 }
 
-void CLidar_Operations::GluingLidarSignals(strcGlobalParameters *glbParam,
-                                           double ***pr_corr) {
+void CLidar_Operations::GluingLidarSignals(strcGlobalParameters *glbParam, double ***pr_corr) 
+{
   double MHz_Max, MHz_Min, a;
   int indx_MHz_Max, indx_MHz_Min;
   int indxs_fit[3]; // INDEXES TO PERFORM THE FIT FOR THE GLUING
 
-  for (int c = 0; c < glbParam->nPair_Ch_to_Glue; c++) {
-    findIndxMin((double *)&pr_corr[glbParam->evSel]
-                                  [glbParam->indx_gluing_High_PHO[c]][0],
-                (glbParam->nBins_Ch[glbParam->chSel] - 1 - glbParam->nBinsBkg),
-                (glbParam->nBins_Ch[glbParam->chSel] - 1), (int *)&indx_MHz_Min,
-                (double *)&MHz_Min);
-    findIndxMax((double *)&pr_corr[glbParam->evSel]
-                                  [glbParam->indx_gluing_High_PHO[c]][0],
-                0, (glbParam->nBins_Ch[glbParam->chSel] - 1),
-                (int *)&indx_MHz_Max, (double *)&MHz_Max);
+  for (int c = 0; c < glbParam->nPair_Ch_to_Glue; c++) 
+  {
+    findIndxMin((double *)&pr_corr[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][0], (glbParam->nBins_Ch[glbParam->chSel] - 1 - glbParam->nBinsBkg), (glbParam->nBins_Ch[glbParam->chSel] - 1), (int *)&indx_MHz_Min, (double *)&MHz_Min);
+    findIndxMax((double *)&pr_corr[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][0], 0, (glbParam->nBins_Ch[glbParam->chSel] - 1), (int *)&indx_MHz_Max, (double *)&MHz_Max);
 
     if ((MHz_Min <= glbParam->MIN_TOGGLE_RATE_MHZ) && (MHz_Max >= glbParam->MAX_TOGGLE_RATE_MHZ)) 
     {
@@ -1304,65 +1139,43 @@ void CLidar_Operations::GluingLidarSignals(strcGlobalParameters *glbParam,
       // CORRECTED PHOTON COUNTING VALUES HIGHER THAN MAX_TOGGLE_RATE_MHZ
       memset(dummy, 0, (sizeof(double) * glbParam->nBins_Ch[glbParam->chSel]));
       for (int b = 0; b < glbParam->nBins_Ch[glbParam->chSel]; b++)
-        dummy[b] = fabs(
-            pr_corr[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][b] -
-            glbParam->MAX_TOGGLE_RATE_MHZ);
-      findIndxMin((double *)&dummy[0], 0, indx_MHz_Max, (int *)&indxs_fit[0],
-                  (double *)&a); // indxs_fit[0] DISCARDED
-      findIndxMin((double *)&dummy[0], indx_MHz_Max,
-                  (glbParam->nBins_Ch[glbParam->chSel] - 1),
-                  (int *)&indxs_fit[1], (double *)&a);
+        dummy[b] = fabs(pr_corr[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][b] - glbParam->MAX_TOGGLE_RATE_MHZ);
+      findIndxMin((double *)&dummy[0], 0, indx_MHz_Max, (int *)&indxs_fit[0], (double *)&a); // indxs_fit[0] DISCARDED
+      findIndxMin((double *)&dummy[0], indx_MHz_Max, (glbParam->nBins_Ch[glbParam->chSel] - 1), (int *)&indxs_fit[1], (double *)&a);
 
       // CORRECTED PHOTON COUNTING VALUES LOWER THAN MIN_TOGGLE_RATE_MHZ
       memset(dummy, 0, (sizeof(double) * glbParam->nBins_Ch[glbParam->chSel]));
       for (int b = 0; b < glbParam->nBins_Ch[glbParam->chSel]; b++)
-        dummy[b] = fabs(
-            pr_corr[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][b] -
-            glbParam->MIN_TOGGLE_RATE_MHZ);
-      findIndxMin((double *)&dummy[0], indxs_fit[1],
-                  (glbParam->nBins_Ch[glbParam->chSel] - 1),
-                  (int *)&indxs_fit[2], (double *)&a);
+        dummy[b] = fabs(pr_corr[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][b] - glbParam->MIN_TOGGLE_RATE_MHZ);
+      findIndxMin((double *)&dummy[0], indxs_fit[1], (glbParam->nBins_Ch[glbParam->chSel] - 1), (int *)&indxs_fit[2], (double *)&a);
 
       memset(dummy, 0, (sizeof(double) * glbParam->nBins));
       fitParam.indxInitFit = indxs_fit[1];
       fitParam.indxEndFit = indxs_fit[2];
       fitParam.nFit = fitParam.indxEndFit - fitParam.indxInitFit + 1;
-      printf(" across %lf - %lf m\n", indxs_fit[1] * glbParam->dzr,
-             indxs_fit[2] * glbParam->dzr);
+      printf(" across %lf - %lf m\n", indxs_fit[1] * glbParam->dzr, indxs_fit[2] * glbParam->dzr);
 
-      if (indxs_fit[1] < indxs_fit[2]) {
-        Fit((double *)&pr_corr[glbParam->evSel]
-                              [glbParam->indx_gluing_High_PHO[c]][0],
-            (double *)&pr_corr[glbParam->evSel][glbParam->indx_gluing_Low_AN[c]]
-                              [0],
-            glbParam->nBins_Ch[glbParam->chSel], "wB", "all",
-            (strcFitParam *)&fitParam, (double *)dummy);
-      } else {
-        printf("\nEvent= %d --> There is no fitting range to glue the channels "
-               "%d and %d\n",
-               glbParam->evSel, glbParam->indx_gluing_Low_AN[c],
-               glbParam->indx_gluing_High_PHO[c]);
-        indxs_fit[1] =
-            indxs_fit[2] - 10; // ARBITRARY VALUE TO AVOID THE FITTING IN CASE
-                               // THERE IS NO FITTING RANGE
+      if (indxs_fit[1] < indxs_fit[2]) 
+      {
+        Fit((double *)&pr_corr[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][0], (double *)&pr_corr[glbParam->evSel][glbParam->indx_gluing_Low_AN[c]][0], glbParam->nBins_Ch[glbParam->chSel], "wB", "all", (strcFitParam *)&fitParam, (double *)dummy);
+      }
+      else 
+      {
+        printf("\nEvent= %d --> There is no fitting range to glue the channels %d and %d\n", glbParam->evSel, glbParam->indx_gluing_Low_AN[c], glbParam->indx_gluing_High_PHO[c]);
+        indxs_fit[1] = indxs_fit[2] - 10; // ARBITRARY VALUE TO AVOID THE FITTING IN CASE THERE IS NO FITTING RANGE
       }
 
       // dummy: ANALOG SIGNAL FITTED TO THE PHOTON-COUNTING SIGNAL IN THE RANGES
       // indxs_fit[1]-indxs_fit[2]
       for (int b = 0; b < indxs_fit[1]; b++)
-        pr_corr[glbParam->evSel][glbParam->indx_gluing_Low_AN[c]][b] =
-            (double)dummy[b];
+        pr_corr[glbParam->evSel][glbParam->indx_gluing_Low_AN[c]][b] = (double)dummy[b];
       for (int b = indxs_fit[1]; b < glbParam->nBins_Ch[glbParam->chSel]; b++)
-        pr_corr[glbParam->evSel][glbParam->indx_gluing_Low_AN[c]][b] = (double)
-            pr_corr[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][b];
+        pr_corr[glbParam->evSel][glbParam->indx_gluing_Low_AN[c]][b] = (double)pr_corr[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][b];
 
     } // if ( (MHz_Min <= glbParam->MIN_TOGGLE_RATE_MHZ) && (MHz_Max >=
       // glbParam->MAX_TOGGLE_RATE_MHZ) )
     else
-      printf(
-          "\nEvent= %d --> There is no need to glue the channels %d and %d\n",
-          glbParam->evSel, glbParam->indx_gluing_Low_AN[c],
-          glbParam->indx_gluing_High_PHO[c]);
+      printf("\nEvent= %d --> There is no need to glue the channels %d and %d\n", glbParam->evSel, glbParam->indx_gluing_Low_AN[c], glbParam->indx_gluing_High_PHO[c]);
   } // for ( int c =0 ; c <glbParam->nPair_Ch_to_Glue ; c++ )
   printf("\n");
 }
@@ -1584,27 +1397,19 @@ void CLidar_Operations::TransmissionMethod_pr(double *pr,
   double prBeforeCloud, prAfterCloud;
   int indxA, indxB;
   do {
-    fitParam_before_cloud.indxInitFit =
-        indxBefCloud - (int)round(DELTA_RANGE_LIM_BINS);
-    fitParam_before_cloud.indxEndFit =
-        indxBefCloud - (int)round(DELTA_RANGE_LIM_BINS / 5);
-    fitParam_before_cloud.nFit = fitParam_before_cloud.indxEndFit -
-                                 fitParam_before_cloud.indxInitFit + 1;
-    Fit((double *)pr, (double *)dataMol->prMol, glbParam->nBins, "wB", "NOTall",
-        (strcFitParam *)&fitParam_before_cloud, (double *)prFit);
+    fitParam_before_cloud.indxInitFit = indxBefCloud - (int)round(DELTA_RANGE_LIM_BINS);
+    fitParam_before_cloud.indxEndFit = indxBefCloud - (int)round(DELTA_RANGE_LIM_BINS / 5);
+    fitParam_before_cloud.nFit = fitParam_before_cloud.indxEndFit - fitParam_before_cloud.indxInitFit + 1;
+    Fit((double*)pr, (double*)dataMol->prMol[glbParam->indxCh_to_process], glbParam->nBins, "wB", "NOTall", (strcFitParam *)&fitParam_before_cloud, (double *)prFit);
     indxB = indxBefCloud - (int)round(DELTA_RANGE_LIM_BINS / 2);
     prBeforeCloud = prFit[indxB];
     // printf("\n prFit[indxB]= %lf \t fitParam_before_cloud.m= %lf \n",
     // prFit[indxB], fitParam_before_cloud.m ) ; printf(" pr[%d]= %lf \n",
     // indxB, pr[indxB] ) ;
-    fitParam_after_cloud.indxInitFit =
-        indxAftCloud + (int)round(DELTA_RANGE_LIM_BINS / 5);
-    fitParam_after_cloud.indxEndFit =
-        indxAftCloud + (int)round(DELTA_RANGE_LIM_BINS);
-    fitParam_after_cloud.nFit =
-        fitParam_after_cloud.indxEndFit - fitParam_after_cloud.indxInitFit + 1;
-    Fit((double *)pr, (double *)dataMol->prMol, glbParam->nBins, "wB", "NOTall",
-        (strcFitParam *)&fitParam_after_cloud, (double *)prFit);
+    fitParam_after_cloud.indxInitFit = indxAftCloud + (int)round(DELTA_RANGE_LIM_BINS / 5);
+    fitParam_after_cloud.indxEndFit  = indxAftCloud + (int)round(DELTA_RANGE_LIM_BINS);
+    fitParam_after_cloud.nFit = fitParam_after_cloud.indxEndFit - fitParam_after_cloud.indxInitFit + 1;
+    Fit((double*)pr, (double*)dataMol->prMol[glbParam->indxCh_to_process], glbParam->nBins, "wB", "NOTall", (strcFitParam *)&fitParam_after_cloud, (double *)prFit);
     indxA = indxAftCloud + (int)round(DELTA_RANGE_LIM_BINS / 2);
     prAfterCloud = prFit[indxA];
     // printf(" prFit[indxA]= %lf \t fitParam_after_cloud.m= %lf \n",
@@ -1616,7 +1421,7 @@ void CLidar_Operations::TransmissionMethod_pr(double *pr,
   } while ((prBeforeCloud < prAfterCloud));
 
   double rPr = prAfterCloud / prBeforeCloud;
-  double rPrMol = dataMol->prMol[indxA] / dataMol->prMol[indxB];
+  double rPrMol = dataMol->prMol[glbParam->indxCh_to_process][indxA] / dataMol->prMol[glbParam->indxCh_to_process][indxB];
   double rR2 = pow(glbParam->r[indxA], 2) / pow(glbParam->r[indxB], 2);
   double Tp2Cloud = rPr / (rPrMol * rR2);
   // printf("\t\t rPr: %lf - prAfterCloud[%d]: %lf - prBeforeCloud[%d]: %lf \n",
@@ -1663,7 +1468,8 @@ void CLidar_Operations::ODcut(double *prS, strcMolecularData *dataMol,
 void CLidar_Operations::GetMem_cloudProfiles(strcGlobalParameters *glbParam) {
   cloudProfiles =
       (strcCloudProfiles *)new strcCloudProfiles[glbParam->nEventsAVG];
-  for (int e = 0; e < glbParam->nEventsAVG; e++) {
+  for (int e = 0; e < glbParam->nEventsAVG; e++) 
+  {
     cloudProfiles[e].clouds_ON = (int *)new int[glbParam->nBins];
     memset(cloudProfiles[e].clouds_ON, 0, (sizeof(int) * glbParam->nBins));
     cloudProfiles[e].indxInitClouds = (int *)new int[NMAXCLOUDS];
@@ -1683,9 +1489,11 @@ void CLidar_Operations::GetMem_cloudProfiles(strcGlobalParameters *glbParam) {
   }
 }
 
-void CLidar_Operations::GetMem_indxMol(strcGlobalParameters *glbParam) {
+void CLidar_Operations::GetMem_indxMol(strcGlobalParameters *glbParam) 
+{
   indxMol = (strcIndexMol *)new strcIndexMol[glbParam->nEventsAVG];
-  for (int e = 0; e < glbParam->nEventsAVG; e++) {
+  for (int e = 0; e < glbParam->nEventsAVG; e++) 
+  {
     indxMol[e].indxMolON = (int *)new int[glbParam->nBins];
     memset(indxMol[e].indxMolON, 0, (sizeof(int) * glbParam->nBins));
     indxMol[e].errRMS = (double *)new double[glbParam->nBins];

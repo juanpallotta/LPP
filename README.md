@@ -52,7 +52,7 @@
 <u>**Henrique Barbosa:**</u> Methods, algorithms and research supervisor. Dataset used for the testing.\
 <u>**Joaquin Medina Puntero:**</u> Software development for automatic molecular profiles downloader. LPP tester and bug solver.\
 <u>**Juan Luis Guerrero Rascado:**</u> Software development for automatic molecular profiles downloader. LPP tester and bug solver.\
-<u>**Veronica Cheaz:**</u> Developer and tester for MacBook compatibility.\
+<u>**Veronica Cheaz:**</u> Developer and tester for MacBook compatibility and the bulk data analysis script.\
 <u>**Nicolas Neves de Oliveira:**</u> Software development for automatic AERONET downloader. LPP tester.\
 <u>**Fabio Lopez:**</u> Methods, algorithms. Dataset used for the testing.\
 <u>**Diego Arias:**</u> Methods and algorithms.\
@@ -96,12 +96,12 @@ Each LPP module must be run in a Linux terminal, following the convention:
 <a name="run_module"></a>
 
 ```
-$./lidarAnalysis_PDLx /Input_File_or_Folder/ /Output_File analysisParameters.conf
+$./lppx /Input_File_or_Folder/ /Output_File analysisParameters.conf
 ```
 
 Where:
 
-* `lidarAnalysis_PDLx`: Software module to generate the data level ***x***.
+* `lppx`: Software module to generate the data level ***x***.
 * `/Input_File_or_Folder/`: Input folder or file to produce the data Level ***x***. In the case of L0, this first parameter is the folder with the raw lidar data files in Licel data file format. For the rest of the data levels, the input is the NetCDF file produced in the previous stage.
 * `/Output_File`: Output NetCDF filename. The output file contains the information of the input folder/file, adding the information of the new data of the level under analysis.
 * `analysisParameters.conf`: Configuration file with all the variables needed for the level analysis.
@@ -125,7 +125,7 @@ Start by downloading the repository from GitHub <https://www.github.com/juanpall
 * `/Lidar_Configuration_Files`: Folder containing the configuration files (`.conf`) for each module. Also, the settings file for an automatic run (see later [section](#automatizing-lpp) about the LPP automation).
 * `LPP_Python_Plots`: Folder with Python codes for plotting all the data levels products.
 * `/signalsTest`: Lidar test files to test this code. You will find files from Buenos Aires, Argentina (Licel data type files) and Brazil: Sao Paulo (folder `Brazil/SPU/`) and Manaus (folder `Brazil/Manaus`).
-* \`install_Lidar_Dependencies.sh: Linux shell script to install the basic software/libraries needed to use LPP.
+* \`install_LPP_Dependencies.sh: Linux shell script to install the basic software/libraries needed to use LPP.
 * `/compileAll.sh`: Linux shell script to compile all the modules. Used with the parameter `clean`, all the compiled object files will be removed.
 * `/run_LPP_Analysis.sh`: Linux shell script to run the whole chain automatically. The main settings for an automatic run are configured in the setting file `/Lidar_Configuration_Files/LPP_Run_Settings.sh`. More about the automatization of all modules in [Automatizing LPP](#automatizing-lpp) section of this README file.
 * `README.md`: This file.
@@ -156,7 +156,7 @@ After this, all the scripts will be able to be executed.
 There are a few prerequisites to be installed prior to building LPP. This job can be done by running the Linux shell script:
 
 ```bash
-./install_Lidar_Dependencies.sh 
+./install_LPP_Dependencies.sh 
 ```
 
 <u>**Important Note:**</u> This is a simple Linux shell script to install the basic packages (make, g++, and NetCDF libraries). You will be asked for administrator credentials. It is intended to be as general as possible, taking into account different Linux flavours (Ubuntu/Debian, Fedora, Arch). 
@@ -319,7 +319,7 @@ OVERLAP_FILE = /mnt/Disk-1_8TB/Brazil/SPU/Overlap_Files/overlap_SPU.csv
 # ARRAY: ONE PER CHANNEL
 indxOffset = 2 , 3 , 7 , 5 , 8 , 2 , 9 , 2 , 2 , 2 , 2 , 2 
 
-# BACKGROUND CORRECTION METHOD = AUTO/FIT/MEAN/PRE_TRIGGER/NO_BKG
+# BACKGROUND CORRECTION METHOD = AUTO/MEAN/PRE_TRIGGER/NO_BKG
 BkgCorrMethod = AUTO
 # NUMBER OF BINS USED FOR BACKGROUND CALCULATION (TAKEN FROM THE TAIL OF THE LIDAR SIGNAL)
 nBinsBkg = 1000
@@ -399,7 +399,7 @@ It is highly recommended to use absolute paths to avoid errors in the execution.
 * `nBinsBkg`: Number of bins used for background correction. This quantity is taken from the tail of the lidar signal. From the example number in the previous line: the last 2000 bins will be used.
 * `BkgCorrMethod`: Background method used for the background subtraction. There are 3 options:
   * `MEAN`: The bias of the lidar signal is obtained by computing the mean average of the last `nBinsBkg` bins.
-  * `FIT`: The bias of the lidar signal is obtained by computing the linear fit of the pure molecular attenuated backscatter to the lidar signal across the last `nBinsBkg` bins. The independent term of the fit is taken as the bias of the lidar signal.
+  <!-- * `FIT`: The bias of the lidar signal is obtained by computing the linear fit of the pure molecular attenuated backscatter to the lidar signal across the last `nBinsBkg` bins. The independent term of the fit is taken as the bias of the lidar signal. -->
   * `AUTO`: An automated method to compute the bias of the raw lidar signal. This method is recommended in cases where molecular modulation is still detected at the end of the track recorded. This method is based on guessing a set of biases and a test algorithm to find which of the biases tested is the best.
   * `PRE_TRIGGER`: With this setting, the bias of the lidar signal is taked from the first `nBinsBkg` bins of the track recorded.
   * `NO_BKG`: No background is subtracted from the lidar signal.
@@ -489,7 +489,7 @@ A description of each of these parameters is described below:
   **If** `MonteCarlo_N_SigSet_Err <0`, error analysis won't be computed in the data level 2. -->
 * `avg_Points_Fernald`: Numbers of points used for smoothing to apply to the inverted retrieved profiles (extinction and backscatter). If the number is positive, a moving average smoothing is applied, and if it is negative, a cubic-spline is applied. One number per channel.
 * `LR`: Lidar ratio used for the inversion. The current version of LPP invert the elastic lidar signals using a constant LR (non-range dependant). Nonetheless, it can be more than one value, each one sepparated by `,`, with a space before and after `,` (see the example array in the previous lines: `LR = 50 , 60 , 70 , 80`).
-* `indxWL_PDL2`: Index of the channel used for the inversion (starting at 0). This first version, only one channel can be accepted for the inversion, and the aerosol optical output will have dimensions of `time`, `LR` and `points`.
+* `indxWL_PDL2`: Index of the channel used for the inversion (starting at 0). More than one channel can be accepted for the inversion, and the aerosol optical output will have dimensions of `time`, `LR` and `range`. Be sure the channel selected are only elastic, since in the current version of LPP only elastic inversion is possible.
 * `heightRef_Inversion_Start_ASL` and `heightRef_Inversion_Stop_ASL`: Initial and end reference altitude above sea level (in meters). These ranges are used to calculate the reference height during the inversion procedure. If one of these values is negative, or `heightRef_Inversion_Start_ASL > heightRef_Inversion_Stop_ASL`, the reference range is obtained automatically based on the layer-mask.
 * `reference_method`: Used to define how the reference value is obtained from the lidar signal, having two values to adopt: MEAN and FIT. If MEAN option is set, a mean value is taken between the altitudes `heightRef_Inversion_Start_ASL` and `heightRef_Inversion_Stop_ASL`. If FIT option is set, a Rayleigh-Fit is done within the same ranges and its middle point is taken from the fitted profile.
 * `R_ref`: Backscatter ratio at reference altitude, being the ratio for the total to the molecular backscatter. This parameter can control the turbidity of the reference altitude, being `R_ref=1` completely molecular, and higher values mean a more polluted reference altitude.

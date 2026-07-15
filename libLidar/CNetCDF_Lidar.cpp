@@ -2,6 +2,7 @@
 #include "CNetCDF_Lidar.hpp"
 #include "CMolecularData.hpp"
 #include "lidarMathFunc.hpp"
+#include <cstdio>
 
 CNetCDF_Lidar::CNetCDF_Lidar( )
 {
@@ -13,12 +14,25 @@ CNetCDF_Lidar::~CNetCDF_Lidar()
 
 void CNetCDF_Lidar::DefineDims( int nc_file_id, char *strNameDims, int sizeDims, int *dim_ids )
 {
+    int existing_dim_id;
+    if ( nc_inq_dimid( (int)nc_file_id, (const char*)strNameDims, &existing_dim_id ) == NC_NOERR )
+    {
+        *dim_ids = existing_dim_id;
+        return;
+    }
     if ( ( retval = nc_def_dim( (int)nc_file_id, (char*)strNameDims, (int)sizeDims, (int*)dim_ids ) ) )
         ERR(retval) ;
 }
 
 void CNetCDF_Lidar::DefineVariable( int nc_file_id, char *strNameVar, const char *dataType, int ndimsVar, int *dim_ids, int *var_id )
 {
+    int existing_var_id;
+    if ( nc_inq_varid( (int)nc_file_id, (const char*)strNameVar, &existing_var_id ) == NC_NOERR )
+    {
+        *var_id = existing_var_id;
+        return;
+    }
+
     if ( strcmp(dataType, "int") ==0 )
     {
         if ( ( retval = nc_def_var( (int)nc_file_id, (char*)strNameVar, NC_INT, ndimsVar, dim_ids, (int*)var_id ) ) )
@@ -211,15 +225,34 @@ void CNetCDF_Lidar::Read_GlbParameters( int ncid, strcGlobalParameters *glbParam
     for (int c =0; c <glbParam->nCh; c++)
         glbParam->nBins_Ch_eff[c] = (int)glbParam->nBins_Ch[c] - abs(glbParam->indxOffset[c]) ;
 
+    {
+        int *indxWL_PDL1_nCh = (int*) malloc( glbParam->nCh * sizeof(int) ) ;    
+        int nCh1 = ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"indxWL_PDL1", (const char*)"int", indxWL_PDL1_nCh ) ;
+        glbParam->indxWL_PDL1 = (int*) malloc( nCh1 * sizeof(int) ) ;
+        glbParam->nCh_to_process_L1 = nCh1 ;
+        for (int i = 0; i < nCh1; i++) glbParam->indxWL_PDL1[i] = indxWL_PDL1_nCh[i] ;
+        free(indxWL_PDL1_nCh);
+
+        int *indxWL_PDL2_nCh = (int*) malloc( glbParam->nCh * sizeof(int) ) ;    
+        int nCh2 = ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"indxWL_PDL2", (const char*)"int", indxWL_PDL2_nCh ) ;
+        glbParam->indxWL_PDL2 = (int*) malloc( nCh2 * sizeof(int) ) ;
+        glbParam->nCh_to_process_L2 = nCh2 ;
+        for (int i = 0; i < nCh2; i++) glbParam->indxWL_PDL2[i] = indxWL_PDL2_nCh[i];
+        free(indxWL_PDL2_nCh);
+    }
+    ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"indxWL_Raman", (const char*)"int", (int*)&glbParam->indxWL_Raman ) ;
+
     if ( strcmp( glbParam->exeFile, "./lpp1" ) ==0 )
     {
         ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"numEventsToAvg_PDL1", (const char*)"int", (int*)&glbParam->numEventsToAvg_PDL1 ) ;
         glbParam->numEventsToAvg = glbParam->numEventsToAvg_PDL1 ;
+        glbParam->nCh_to_process = glbParam->nCh_to_process_L1   ;
     }
     else if ( strcmp( glbParam->exeFile, "./lpp2" ) ==0 )
     {
         ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"numEventsToAvg_PDL2", (const char*)"int", (int*)&glbParam->numEventsToAvg_PDL2 ) ;
         glbParam->numEventsToAvg = glbParam->numEventsToAvg_PDL2 ;
+        glbParam->nCh_to_process = glbParam->nCh_to_process_L2   ;
     }
 
     glbParam->nEventsAVG     = (int)round( glbParam->nEvents /glbParam->numEventsToAvg ) ;
@@ -248,13 +281,17 @@ void CNetCDF_Lidar::Read_GlbParameters( int ncid, strcGlobalParameters *glbParam
         glbParam->pres_Pa_agl_AVG[i] = (double) 0.0 ;
     }
 
-    if ( ( retval = nc_get_att_double(	(int)ncid, (int)NC_GLOBAL, (const char*)"Range_Resolution"  , (double*)&glbParam->dr) )         )
+    if ( ( retval = nc_get_att_double(	(int)ncid, (int)NC_GLOBAL, (const char*)"Range_Resolution"  , (double*)&glbParam->dr) ) )
         ERR(retval);
-    if ( ( retval = nc_get_att_int(	(int)ncid, (int)NC_GLOBAL, (const char*)"Altitude_meter_asl"    , (int*)&glbParam->siteASL) )       )
+    if ( ( retval = nc_get_att_int(	(int)ncid, (int)NC_GLOBAL, (const char*)"Altitude_meter_asl"    , (int*)&glbParam->siteASL) ) )
         ERR(retval);
-    if ( ( retval = nc_get_att_int(	(int)ncid, (int)NC_GLOBAL, (const char*)"Laser_Frec_1"          , (int*)&glbParam->Laser_Frec[0]) ) )
+    if ( ( retval = nc_get_att_double(	(int)ncid, (int)NC_GLOBAL, (const char*)"Latitude_degrees_north", (double*)&glbParam->siteLat) ) )
         ERR(retval);
-    if ( ( retval = nc_get_att_int(	(int)ncid, (int)NC_GLOBAL, (const char*)"Laser_Frec_2"          , (int*)&glbParam->Laser_Frec[1]) ) )
+    if ( ( retval = nc_get_att_double(	(int)ncid, (int)NC_GLOBAL, (const char*)"Longitude_degrees_east", (double*)&glbParam->siteLong) ) )
+        ERR(retval);
+    if ( ( retval = nc_get_att_int(	(int)ncid, (int)NC_GLOBAL, (const char*)"Laser_Frec_1", (int*)&glbParam->Laser_Frec[0]) ) )
+        ERR(retval);
+    if ( ( retval = nc_get_att_int(	(int)ncid, (int)NC_GLOBAL, (const char*)"Laser_Frec_2", (int*)&glbParam->Laser_Frec[1]) ) )
         ERR(retval);
 
     ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"nBinsBkg"        , (const char*)"int"   , (int*)   &glbParam->nBinsBkg        ) ;
@@ -262,24 +299,6 @@ void CNetCDF_Lidar::Read_GlbParameters( int ncid, strcGlobalParameters *glbParam
     ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"range_Bkg_Stop"  , (const char*)"double", (double*)&glbParam->range_Bkg_Stop  ) ;
     
     ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"rInitSig"   , (const char*)"double", (double*)&glbParam->rInitSig   ) ;
-
-    {
-        int *indxWL_PDL1_nCh = (int*) malloc( glbParam->nCh * sizeof(int) ) ;    
-        int nCh1 = ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"indxWL_PDL1", (const char*)"int", indxWL_PDL1_nCh ) ;
-        glbParam->indxWL_PDL1 = (int*) malloc( nCh1 * sizeof(int) ) ;
-        glbParam->nCh_to_process_L1 = nCh1 ;
-        for (int i = 0; i < nCh1; i++) glbParam->indxWL_PDL1[i] = indxWL_PDL1_nCh[i];
-        free(indxWL_PDL1_nCh);
-
-        int *indxWL_PDL2_nCh = (int*) malloc( glbParam->nCh * sizeof(int) ) ;    
-        int nCh2 = ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"indxWL_PDL2", (const char*)"int", indxWL_PDL2_nCh ) ;
-        glbParam->indxWL_PDL2 = (int*) malloc( nCh2 * sizeof(int) ) ;
-        glbParam->nCh_to_process_L2 = nCh2 ;
-        for (int i = 0; i < nCh2; i++) glbParam->indxWL_PDL2[i] = indxWL_PDL2_nCh[i];
-        free(indxWL_PDL2_nCh);
-    }
-
-    ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"indxWL_Raman", (const char*)"int", (int*)&glbParam->indxWL_Raman ) ;
 
     glbParam->indxInitSig = (int)round( glbParam->rInitSig /glbParam->dr ) ;
     glbParam->iLambda = (int*) new int [glbParam->nCh] ;
@@ -292,12 +311,16 @@ void CNetCDF_Lidar::Read_GlbParameters( int ncid, strcGlobalParameters *glbParam
     glbParam->nShots = (int*) new int [glbParam->nCh] ;
     ReadVar( (int)ncid, (const char*)"Accumulated_Pulses", (int*)&glbParam->nShots[0] ) ;
 
-    glbParam->indxEndSig_ev_ch = (int**)    new int*    [ glbParam->nEventsAVG ] ;
-    glbParam->rEndSig_ev_ch    = (double**) new double* [ glbParam->nEventsAVG ] ;
+    int sizes_ev_ch[2] = {glbParam->nEventsAVG, glbParam->nCh} ;
+    allocate_memory_matrix( (void**)&glbParam->indxEndSig_ev_ch, 2, sizes_ev_ch, "int"    ) ;
+    allocate_memory_matrix( (void**)&glbParam->rEndSig_ev_ch   , 2, sizes_ev_ch, "double" ) ;
+
+    // glbParam->indxEndSig_ev_ch = (int**)    new int*    [ glbParam->nEventsAVG ] ;
+    // glbParam->rEndSig_ev_ch    = (double**) new double* [ glbParam->nEventsAVG ] ;
     for ( int e =0 ; e <glbParam->nEventsAVG ; e++ )
     {
-        glbParam->indxEndSig_ev_ch[e] = (int*)    new int   [ glbParam->nCh ] ;
-        glbParam->rEndSig_ev_ch   [e] = (double*) new double[ glbParam->nCh ] ;
+        // glbParam->indxEndSig_ev_ch[e] = (int*)    new int   [ glbParam->nCh ] ;
+        // glbParam->rEndSig_ev_ch   [e] = (double*) new double[ glbParam->nCh ] ;
 
         for (int c =0 ; c <glbParam->nCh ; c++)
         {
@@ -510,10 +533,10 @@ void CNetCDF_Lidar::Set_LALINET_Units_L1( int ncid, int *var_ids )
 
 void CNetCDF_Lidar::Set_LALINET_Units_L2( int ncid, int *var_ids )
 {
-    if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[0], (const char*)"units", (size_t)strlen("1/m"), (const char*)"1/m") ) )
-       ERR(retval);
-    if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[1], (const char*)"units", (size_t)strlen("1/m*sr"), (const char*)"1/m*sr") ) )
-       ERR(retval);
+    // if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[0], (const char*)"units", (size_t)strlen("1/m"), (const char*)"1/m") ) )
+    //    ERR(retval);
+    // if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[1], (const char*)"units", (size_t)strlen("1/m*sr"), (const char*)"1/m*sr") ) )
+    //    ERR(retval);
     if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[2], (const char*)"units", (size_t)strlen("a.u."), (const char*)"a.u.") ) )
        ERR(retval);
     if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[3], (const char*)"units", (size_t)strlen("seconds since 01/Jan/1970"), (const char*)"seconds since 01/Jan/1970") ) )
@@ -528,8 +551,8 @@ void CNetCDF_Lidar::Set_LALINET_Units_L2( int ncid, int *var_ids )
        ERR(retval);
     if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[8], (const char*)"units", (size_t)strlen("1/sr"), (const char*)"1/sr") ) )
        ERR(retval);
-    if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[9], (const char*)"units", (size_t)strlen("-"), (const char*)"-") ) )
-       ERR(retval);
+    // if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[9], (const char*)"units", (size_t)strlen("-"), (const char*)"-") ) )
+    //    ERR(retval);
     if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[10], (const char*)"units", (size_t)strlen("meters"), (const char*)"meters") ) )
        ERR(retval);
     if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[12], (const char*)"units", (size_t)strlen("meters"), (const char*)"meters") ) )
@@ -1071,7 +1094,6 @@ void CNetCDF_Lidar::Add_Overlap_LALINET_NCDF_PDL0( string *Path_File_Out, strcGl
 
     if ( (retval = nc_close(nc_id) ) )
         ERR(retval);
-
 }
 
 void CNetCDF_Lidar::Save_LALINET_NCDF_PDL1( char *Path_File_Out, strcGlobalParameters *glbParam, CDataLevel_1 *oDL1, double ***pr_corr, int *Start_Time_AVG, int *Stop_Time_AVG, CMolecularData *oMolData )
@@ -1098,9 +1120,9 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL1( char *Path_File_Out, strcGlobalParam
     int dim_ids[NDIMS_LALINET_L1] ; // 0: TIME    1: CHANNELS     2:RANGE
     string      dimsName [NDIMS_LALINET_L1] ;
     int         dimsSize [NDIMS_LALINET_L1] ;
-    dimsName[0] = "time"     ;              dimsSize[0] = glbParam->nEventsAVG   ;
-    dimsName[1] = "channels" ;              dimsSize[1] = glbParam->nCh          ;
-    dimsName[2] = "range"    ;              dimsSize[2] = glbParam->nBins        ;
+    dimsName[0] = "time_avg_L1" ;              dimsSize[0] = glbParam->nEventsAVG   ;
+    dimsName[1] = "channels"    ;              dimsSize[1] = glbParam->nCh          ;
+    dimsName[2] = "range"       ;              dimsSize[2] = glbParam->nBins        ;
 
     DefineDims( (int)nc_id_group_L1_MolData, (char*)"single_value", (int)1, (int*)&dim_id_single_value ) ;
     // DEFINE Raw_Lidar_Data_L1 AND ITS DIMENSIONS
@@ -1179,15 +1201,15 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL1( char *Path_File_Out, strcGlobalParam
     PutVar( (int)nc_id_group_L1, (int)var_ids[5], (const char*)"int", (int*)glbParam->indxOffset ) ;
 
     // WRITE TEMPERATURE AND PRESSURE PROFILES FROM THE RADIOSONDE IN HIGH RESOLUTION
-    PutVar( (int)nc_id_group_L1_MolData, (int)var_ids[17], (const char*)"double", (double*)&glbParam->r[0]                ) ;
-    PutVar( (int)nc_id_group_L1_MolData, (int)var_ids[7] , (const char*)"double", (double*)&oMolData->dataMol.tK[0]       ) ;
-    PutVar( (int)nc_id_group_L1_MolData, (int)var_ids[8] , (const char*)"double", (double*)&oMolData->dataMol.pPa[0]      ) ;
-    PutVar( (int)nc_id_group_L1_MolData, (int)var_ids[13], (const char*)"double", (double*)&oMolData->dataMol.alphaMol[0] ) ;
-    PutVar( (int)nc_id_group_L1_MolData, (int)var_ids[14], (const char*)"double", (double*)&oMolData->dataMol.betaMol[0]  ) ;
-    PutVar( (int)nc_id_group_L1_MolData, (int)var_ids[15], (const char*)"double", (double*)&oMolData->dataMol.nMol[0]     ) ;
-    PutVar( (int)nc_id_group_L1_MolData, (int)var_ids[16], (const char*)"double", (double*)&oMolData->dataMol.LR_mol      ) ;
-    PutVar( (int)nc_id_group_L1_MolData, (int)var_ids[20], (const char*)"double", (double*)&oMolData->dataMol.prMol[0]    ) ;
-    PutVar( (int)nc_id_group_L1_MolData, (int)var_ids[21], (const char*)"double", (double*)&oMolData->dataMol.pr2Mol[0]   ) ;
+    PutVar( (int)nc_id_group_L1_MolData, (int)var_ids[17], (const char*)"double", (double*)&glbParam->r[0]                  ) ;
+    PutVar( (int)nc_id_group_L1_MolData, (int)var_ids[7] , (const char*)"double", (double*)&oMolData->dataMol.tK[0]         ) ;
+    PutVar( (int)nc_id_group_L1_MolData, (int)var_ids[8] , (const char*)"double", (double*)&oMolData->dataMol.pPa[0]        ) ;
+    PutVar( (int)nc_id_group_L1_MolData, (int)var_ids[13], (const char*)"double", (double*)&oMolData->dataMol.alphaMol[0][0]) ;
+    PutVar( (int)nc_id_group_L1_MolData, (int)var_ids[14], (const char*)"double", (double*)&oMolData->dataMol.betaMol[0][0] ) ;
+    PutVar( (int)nc_id_group_L1_MolData, (int)var_ids[15], (const char*)"double", (double*)&oMolData->dataMol.nMol[0]       ) ;
+    PutVar( (int)nc_id_group_L1_MolData, (int)var_ids[16], (const char*)"double", (double*)&oMolData->dataMol.LR_mol        ) ;
+    PutVar( (int)nc_id_group_L1_MolData, (int)var_ids[20], (const char*)"double", (double*)&oMolData->dataMol.prMol[0][0]   ) ;
+    PutVar( (int)nc_id_group_L1_MolData, (int)var_ids[21], (const char*)"double", (double*)&oMolData->dataMol.pr2Mol[0][0]  ) ;
 
     size_t start_CM[2], count_CM[2];
     size_t start_ES[2], count_ES[2];
@@ -1253,118 +1275,86 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParam
     if ( (retval = nc_def_grp ( (int)nc_id, (const char*)"L2_Data", (int*)&nc_id_group_L2 ) ) )
         ERR(retval) ;
 
-// id_dims_aer[0]: nEventsAVG
-// id_dims_aer[1]: nLRs
-// id_dims_aer[2]: nBins
+// id_dims_aer_3D[0]: time (nEventsAVG)
+// id_dims_aer_3D[1]: LRs (nLRs)
+// id_dims_aer_3D[2]: range (nBins)
     int num_dim_var = 3 ;
-    int *id_dims_aer     = (int*) new int [num_dim_var] ;
     int *id_dims_pr2     = (int*) new int [num_dim_var] ;
-    DefineDims( (int)nc_id_group_L2, (char*)"time"        , (int)glbParam->nEventsAVG    , (int*)&id_dims_aer[0] ) ;
-    DefineDims( (int)nc_id_group_L2, (char*)"LRs"         , (int)oDL2->nLRs              , (int*)&id_dims_aer[1] ) ;
-    DefineDims( (int)nc_id_group_L2, (char*)"range"       , (int)glbParam->nBins         , (int*)&id_dims_aer[2] ) ;
+    int *id_dims_aer_3D = (int*) new int [3] ;
+    DefineDims( (int)nc_id_group_L2, (char*)"time_avg_L2", (int)glbParam->nEventsAVG, (int*)&id_dims_aer_3D[0] ) ;
+    DefineDims( (int)nc_id_group_L2, (char*)"LRs"        , (int)oDL2->nLRs          , (int*)&id_dims_aer_3D[1] ) ;
+    DefineDims( (int)nc_id_group_L2, (char*)"range"      , (int)glbParam->nBins     , (int*)&id_dims_aer_3D[2] ) ;
 
-    id_dims_pr2[0] = id_dims_aer[0] ;
+    id_dims_pr2[0] = id_dims_aer_3D[0] ; // time
     DefineDims( (int)nc_id_group_L2, (char*)"channels", (int)glbParam->nCh, (int*)&id_dims_pr2[1] ) ;
-    id_dims_pr2[2] = id_dims_aer[2] ;
-
-    int id_dims_AERONET[2], id_dims_LIDAR_AERONET[2] ;
-    int nc_id_group_L2_AERONET, nc_id_group_L2_LIDAR_AERONET ;
-    if ( strcmp( oDL2->aeronet_file, "NOT_FOUND") !=0 )
-    {
-        if ( (retval = nc_def_grp ( (int)nc_id_group_L2, (const char*)"AERONET_Data", (int*)&nc_id_group_L2_AERONET ) ) )
-            ERR(retval) ;
-        DefineDims( (int)nc_id_group_L2_AERONET, (char*)"time_AERONET", (int)oDL2->i_Num_AERONET_data, (int*)&id_dims_AERONET[0] ) ;
-        DefineDims( (int)nc_id_group_L2_AERONET, (char*)"time_LIDAR"  , (int)glbParam->nEventsAVG    , (int*)&id_dims_AERONET[1] ) ;
-
-        if ( (retval = nc_def_grp ( (int)nc_id_group_L2, (const char*)"LIDAR_AERONET_synergy", (int*)&nc_id_group_L2_LIDAR_AERONET ) ) )
-            ERR(retval) ;
-        DefineDims( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"time_LIDAR", (int)glbParam->nEventsAVG, (int*)&id_dims_LIDAR_AERONET[0] ) ;
-        DefineDims( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"range"     , (int)glbParam->nBins     , (int*)&id_dims_LIDAR_AERONET[1] ) ;
-    }
+    id_dims_pr2[2] = id_dims_aer_3D[2] ; // range
 
     int var_ids[NVARS_LALINET_L2] ;
     DefineVariable( (int)nc_id_group_L2, (char*)"Range_Corrected_Lidar_Signal_L2", (const char*)"double", (int)num_dim_var, (int*)&id_dims_pr2[0]    , (int*)&var_ids[2]  ) ;
-    DefineVariable( (int)nc_id_group_L2, (char*)"Start_Time_AVG_L2"              , (const char*)"int"   , (int)1          , (int*)&id_dims_aer[0]    , (int*)&var_ids[3]  ) ;
-    DefineVariable( (int)nc_id_group_L2, (char*)"Stop_Time_AVG_L2"               , (const char*)"int"   , (int)1          , (int*)&id_dims_aer[0]    , (int*)&var_ids[4]  ) ;
+    DefineVariable( (int)nc_id_group_L2, (char*)"Start_Time_AVG_L2"              , (const char*)"int"   , (int)1          , (int*)&id_dims_aer_3D[0] , (int*)&var_ids[3]  ) ;
+    DefineVariable( (int)nc_id_group_L2, (char*)"Stop_Time_AVG_L2"               , (const char*)"int"   , (int)1          , (int*)&id_dims_aer_3D[0] , (int*)&var_ids[4]  ) ;
     DefineVariable( (int)nc_id_group_L2, (char*)"Zenith_AVG_L2"                  , (const char*)"double", (int)1          , (int*)&id_dims_pr2[0]    , (int*)&var_ids[5]  ) ;
     DefineVariable( (int)nc_id_group_L2, (char*)"Azimuth_AVG_L2"                 , (const char*)"double", (int)1          , (int*)&id_dims_pr2[0]    , (int*)&var_ids[6]  ) ;
     DefineVariable( (int)nc_id_group_L2, (char*)"MaxRangeAnalysis"               , (const char*)"double", (int)2          , (int*)&id_dims_pr2[0]    , (int*)&var_ids[7]  ) ;
-    DefineVariable( (int)nc_id_group_L2, (char*)"LRs"                            , (const char*)"double", (int)1          , (int*)&id_dims_aer[1]    , (int*)&var_ids[8]  ) ;
-    DefineVariable( (int)nc_id_group_L2, (char*)"AOD_LR"                         , (const char*)"double", (int)2          , (int*)&id_dims_aer[0]    , (int*)&var_ids[9]  ) ;
-    DefineVariable( (int)nc_id_group_L2, (char*)"Ref_Range_ASL_m"                , (const char*)"double", (int)1          , (int*)&id_dims_aer[0]    , (int*)&var_ids[10] ) ;
+    DefineVariable( (int)nc_id_group_L2, (char*)"LRs"                            , (const char*)"double", (int)1          , (int*)&id_dims_aer_3D[1] , (int*)&var_ids[8]  ) ;
+    DefineVariable( (int)nc_id_group_L2, (char*)"Ref_Range_ASL_m"                , (const char*)"double", (int)1          , (int*)&id_dims_aer_3D[0] , (int*)&var_ids[10] ) ;
     DefineVariable( (int)nc_id_group_L2, (char*)"Fernald_smooth_bins"            , (const char*)"int"   , (int)1          , (int*)&id_dims_pr2[1]    , (int*)&var_ids[11] ) ;
-    DefineVariable( (int)nc_id_group_L2, (char*)"range"                          , (const char*)"double", (int)1          , (int*)&id_dims_aer[2]    , (int*)&var_ids[12] ) ;
+    DefineVariable( (int)nc_id_group_L2, (char*)"range"                          , (const char*)"double", (int)1          , (int*)&id_dims_aer_3D[2] , (int*)&var_ids[12] ) ;
+    DefineVariable( (int)nc_id_group_L2, (char*)"Center_of_Mass"                 , (const char*)"double", (int)1          , (int*)&id_dims_aer_3D[0] , (int*)&var_ids[13] ) ;
 
-    if ( glbParam->iLambda[glbParam->indxWL_PDL2[0]] == 355 )
+    for (int w =0; w <glbParam->nCh_to_process_L2; w++)
     {
-        DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Extinction_355nm" , (const char*)"double", (int)num_dim_var, (int*)&id_dims_aer[0], (int*)&var_ids[0] ) ;
-        DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Backscatter_355nm", (const char*)"double", (int)num_dim_var, (int*)&id_dims_aer[0], (int*)&var_ids[1] ) ;
-        if ( strcmp( oDL2->aeronet_file, "NOT_FOUND") !=0 )
+        int indx_id[3] ;
+        indx_id[0] = 15 + w*3    ;
+        indx_id[1] = 15 + w*3 +1 ;
+        indx_id[2] = 15 + w*3 +2 ;
+        if ( glbParam->iLambda[glbParam->indxWL_PDL2[w]] == 355 )
         {
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Time"                     , (const char*)"double", (int)1, (int*)&id_dims_AERONET[0], (int*)&var_ids[13] ) ;
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_AOD_340nm"                , (const char*)"double", (int)1, (int*)&id_dims_AERONET[0], (int*)&var_ids[14] ) ;
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_AOD_355nm_at_LidarTime"   , (const char*)"double", (int)1, (int*)&id_dims_AERONET[1], (int*)&var_ids[16] ) ;
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Angs_340-440nm_at_LidarTime", (const char*)"double", (int)1, (int*)&id_dims_AERONET[1], (int*)&var_ids[22] ) ;
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Angstrom_Exponent_340-440nm", (const char*)"double", (int)1, (int*)&id_dims_AERONET[0], (int*)&var_ids[18] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"LR_inv_355nm"                     , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[15] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"AOD_Lidar_355nm_vs_AERONET"       , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[17] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"Aerosol_Extinction_355nm_synergy" , (const char*)"double", (int)2, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[19] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"Aerosol_Backscatter_355nm_synergy", (const char*)"double", (int)2, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[20] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"range"                            , (const char*)"double", (int)1, (int*)&id_dims_aer[2], (int*)&var_ids[21] ) ;
+            DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Extinction_355nm_LR" , (const char*)"double", (int)3, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[0]] ) ;
+            DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Backscatter_355nm_LR", (const char*)"double", (int)3, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[1]] ) ;
+            DefineVariable( (int)nc_id_group_L2, (char*)"AOD_LR_355nm"                , (const char*)"double", (int)2, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[2]] ) ;
+            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[0]], (const char*)"units", (size_t)strlen("1/m"), (const char*)"1/m") ) )
+                ERR(retval);
+            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[1]], (const char*)"units", (size_t)strlen("1/m*sr"), (const char*)"1/m*sr") ) )
+                ERR(retval);
+            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[2]], (const char*)"units", (size_t)strlen("-"), (const char*)"-") ) )
+                ERR(retval);
         }
-    }
-    else if ( glbParam->iLambda[glbParam->indxWL_PDL2[0]] == 351 )
-    {
-        DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Extinction_351nm"    , (const char*)"double", (int)num_dim_var, (int*)&id_dims_aer[0], (int*)&var_ids[0]  ) ;
-        DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Backscatter_351nm", (const char*)"double", (int)num_dim_var, (int*)&id_dims_aer[0], (int*)&var_ids[1]  ) ;
-        if ( strcmp( oDL2->aeronet_file, "NOT_FOUND") !=0 )
+        else if ( glbParam->iLambda[glbParam->indxWL_PDL2[w]] == 351 )
         {
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Time"                     , (const char*)"double", (int)1, (int*)&id_dims_AERONET[0], (int*)&var_ids[13] ) ;
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_AOD_340nm"                , (const char*)"double", (int)1, (int*)&id_dims_AERONET[0], (int*)&var_ids[14] ) ;
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_AOD_351nm_at_LidarTime"   , (const char*)"double", (int)1, (int*)&id_dims_AERONET[1], (int*)&var_ids[16] ) ;
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Angs_340-440nm_at_LidarTime", (const char*)"double", (int)1, (int*)&id_dims_AERONET[1], (int*)&var_ids[22] ) ;
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Angstrom_Exponent_340-440nm", (const char*)"double", (int)1, (int*)&id_dims_AERONET[0], (int*)&var_ids[18] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"LR_inv_351nm"                     , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[15] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"AOD_Lidar_351nm_vs_AERONET"       , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[17] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"Aerosol_Extinction_351nm_synergy" , (const char*)"double", (int)2, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[19] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"Aerosol_Backscatter_351nm_synergy", (const char*)"double", (int)2, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[20] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"range"                            , (const char*)"double", (int)1, (int*)&id_dims_aer[2], (int*)&var_ids[21] ) ;
+            DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Extinction_351nm_LR" , (const char*)"double", (int)3, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[0]] ) ;
+            DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Backscatter_351nm_LR", (const char*)"double", (int)3, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[1]] ) ;
+            DefineVariable( (int)nc_id_group_L2, (char*)"AOD_LR_351nm"                , (const char*)"double", (int)2, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[2]] ) ;
+            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[0]], (const char*)"units", (size_t)strlen("1/m"), (const char*)"1/m") ) )
+                ERR(retval);
+            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[1]], (const char*)"units", (size_t)strlen("1/m*sr"), (const char*)"1/m*sr") ) )
+                ERR(retval);
+            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[2]], (const char*)"units", (size_t)strlen("-"), (const char*)"-") ) )
+                ERR(retval);
         }
-    }
-    else if ( glbParam->iLambda[glbParam->indxWL_PDL2[0]] == 532 )
-    {
-        DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Extinction_532nm"    , (const char*)"double", (int)num_dim_var, (int*)&id_dims_aer[0], (int*)&var_ids[0]  ) ;
-        DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Backscatter_532nm", (const char*)"double", (int)num_dim_var, (int*)&id_dims_aer[0], (int*)&var_ids[1]  ) ;
-        if ( strcmp( oDL2->aeronet_file, "NOT_FOUND") !=0 )
+        else if ( glbParam->iLambda[glbParam->indxWL_PDL2[w]] == 532 )
         {
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Time"                     , (const char*)"double", (int)1, (int*)&id_dims_AERONET[0], (int*)&var_ids[13] ) ;
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_AOD_500nm"                , (const char*)"double", (int)1, (int*)&id_dims_AERONET[0], (int*)&var_ids[14] ) ;
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_AOD_532nm_at_LidarTime"   , (const char*)"double", (int)1, (int*)&id_dims_AERONET[1], (int*)&var_ids[16] ) ;
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Angs_440-675nm_at_LidarTime", (const char*)"double", (int)1, (int*)&id_dims_AERONET[1], (int*)&var_ids[22] ) ;
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Angstrom_Exponent_440-675nm", (const char*)"double", (int)1, (int*)&id_dims_AERONET[0], (int*)&var_ids[18] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"LR_inv_532nm"                     , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[15] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"AOD_Lidar_532nm_vs_AERONET"       , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[17] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"Aerosol_Extinction_532nm_synergy" , (const char*)"double", (int)2, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[19] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"Aerosol_Backscatter_532nm_synergy", (const char*)"double", (int)2, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[20] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"range"                            , (const char*)"double", (int)1, (int*)&id_dims_aer[2], (int*)&var_ids[21] ) ;
+            DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Extinction_532nm_LR" , (const char*)"double", (int)3, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[0]] ) ;
+            DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Backscatter_532nm_LR", (const char*)"double", (int)3, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[1]] ) ;
+            DefineVariable( (int)nc_id_group_L2, (char*)"AOD_LR_532nm"                , (const char*)"double", (int)2, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[2]] ) ;
+            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[0]], (const char*)"units", (size_t)strlen("1/m"), (const char*)"1/m") ) )
+                ERR(retval);
+            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[1]], (const char*)"units", (size_t)strlen("1/m*sr"), (const char*)"1/m*sr") ) )
+                ERR(retval);
+            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[2]], (const char*)"units", (size_t)strlen("-"), (const char*)"-") ) )
+                ERR(retval);
         }
-    }
-    else if ( glbParam->iLambda[glbParam->indxWL_PDL2[0]] == 1064 )
-    {
-        DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Extinction_1064nm"    , (const char*)"double", (int)num_dim_var, (int*)&id_dims_aer[0], (int*)&var_ids[0]  ) ;
-        DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Backscatter_1064nm", (const char*)"double", (int)num_dim_var, (int*)&id_dims_aer[0], (int*)&var_ids[1]  ) ;
-        if ( strcmp( oDL2->aeronet_file, "NOT_FOUND") !=0 )
+        else if ( glbParam->iLambda[glbParam->indxWL_PDL2[w]] == 1064 )
         {
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Time"                     , (const char*)"double", (int)1, (int*)&id_dims_AERONET[0], (int*)&var_ids[13] ) ;
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_AOD_1020nm"               , (const char*)"double", (int)1, (int*)&id_dims_AERONET[0], (int*)&var_ids[14] ) ;
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_AOD_1064nm_at_LidarTime"  , (const char*)"double", (int)1, (int*)&id_dims_AERONET[1], (int*)&var_ids[16] ) ;
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Angs_500-870nm_at_LidarTime", (const char*)"double", (int)1, (int*)&id_dims_AERONET[1], (int*)&var_ids[22] ) ;
-            DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Angstrom_Exponent_500-870nm", (const char*)"double", (int)1, (int*)&id_dims_AERONET[0], (int*)&var_ids[18] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"LR_inv_1064nm"                    , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[15] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"AOD_Lidar_1064nm_vs_AERONET"      , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[17] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"Aerosol_Extinction_1064nm_synergy" , (const char*)"double", (int)2, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[19] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"Aerosol_Backscatter_1064nm_synergy", (const char*)"double", (int)2, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[20] ) ;
-            DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"range"                            , (const char*)"double", (int)1, (int*)&id_dims_aer[2], (int*)&var_ids[21] ) ;
+            DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Extinction_1064nm_LR" , (const char*)"double", (int)3, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[0]] ) ;
+            DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Backscatter_1064nm_LR", (const char*)"double", (int)3, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[1]] ) ;
+            DefineVariable( (int)nc_id_group_L2, (char*)"AOD_LR_1064nm"                , (const char*)"double", (int)2, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[2]] ) ;
+            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[0]], (const char*)"units", (size_t)strlen("1/m"), (const char*)"1/m") ) )
+                ERR(retval);
+            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[1]], (const char*)"units", (size_t)strlen("1/m*sr"), (const char*)"1/m*sr") ) )
+                ERR(retval);
+            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[2]], (const char*)"units", (size_t)strlen("-"), (const char*)"-") ) )
+                ERR(retval);
         }
     }
 
@@ -1391,57 +1381,71 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParam
                 if ( (retval = nc_enddef(nc_id_group_L2)) )
                     ERR(retval);
 
-    // WRITE CLOUD RAW LIDAR DATA CORRECTED
-    size_t start[3], count[3];
-    size_t start_ES[2], count_ES[2];
-    size_t start_LA[2], count_LA[2];
-    start[0] = 0;   count[0] = 1 ; // glbParam.nEventsAVG; 
-    start[1] = 0;   count[1] = 1 ; // glbParam.nCh; 
-    start[2] = 0;   count[2] = glbParam->nBins ;
+    size_t start_3D[3], count_3D[3] ;
+    size_t start_ES[2], count_ES[2] ;
+    size_t start_AOD[2], count_AOD[2] ;
+    size_t start_pr[3], count_pr[3] ;
 
-    start_ES[0] = 0;   count_ES[0] = 1 ;  // TIME
-    start_ES[1] = 0;   count_ES[1] = glbParam->nCh ; // CHANNELS
+    start_3D[0] = 0; count_3D[0] = 1 ; // time
+    start_3D[1] = 0; count_3D[1] = 1 ; // LRs
+    start_3D[2] = 0; count_3D[2] = glbParam->nBins  ; // range
 
-    // LA: LIDAR - AERONET
-    start_LA[0] = 0;   count_LA[0] = 1 ;  // TIME
-    start_LA[1] = 0;   count_LA[1] = glbParam->nBins ; // BINS
+    start_ES[0] = 0;    count_ES[0] = 1 ;  // TIME
+    start_ES [1] = 0;    count_ES [1] = glbParam->nCh ; // CHANNELS
 
-    for( int e=0 ; e <glbParam->nEventsAVG ; e++ )
+    start_AOD[0] = 0;  count_AOD[0] = 1 ; // time
+    start_AOD[1] = 0;  count_AOD[1] = 1 ; // LRs
+
+    start_pr[0] = 0;   count_pr[0] = 1 ; // time
+    start_pr[1] = 0;   count_pr[1] = 1 ; // channels
+    start_pr[2] = 0;   count_pr[2] = glbParam->nBins ; // range
+
+    for (int w =0; w <glbParam->nCh_to_process_L2; w++)
     {
-        start[0] =e ;
-        for ( int l=0 ; l <oDL2->nLRs ; l++ )
+        int indx_id[3] ;
+        indx_id[0] = 15 + w*3    ;
+        indx_id[1] = 15 + w*3 +1 ;
+        indx_id[2] = 15 + w*3 +2 ;
+
+        for( int e=0 ; e <glbParam->nEventsAVG ; e++ )
         {
-            start[1] =l ;
-            if ( (retval = nc_put_vara_double((int)nc_id_group_L2, (int)var_ids[0], start, count, (double*)&oDL2->alpha_Aer[e][l][0] ) ) )
-                ERR(retval);
+            start_3D [0] = e ;
+            start_AOD[0] = e ;
 
-            if ( (retval = nc_put_vara_double( (int)nc_id_group_L2, (int)var_ids[1], start, count, (double*)&oDL2->beta_Aer[e][l][0] ) ) )
-                ERR(retval);
+            for ( int l=0 ; l <oDL2->nLRs ; l++ )
+            {
+                start_3D [1] = l ;
+                start_AOD[1] = l ;
 
-            if ( (retval = nc_put_vara_double( (int)nc_id_group_L2, (int)var_ids[9], start, count, (double*)&oDL2->AOD_LR[e][l] ) ) )
-                ERR(retval);
-        }
-        for ( int c=0 ; c <glbParam->nCh ; c++ )
-        {
-            start[1] =c ;
-            if ( (retval = nc_put_vara_double((int)nc_id_group_L2, (int)var_ids[2], start, count, (double*)&oDL2->pr2[e][c][0])))
-                ERR(retval);
-        }
+                if ( (retval = nc_put_vara_double((int)nc_id_group_L2, (int)var_ids[indx_id[0]], start_3D, count_3D, (double*)&oDL2->alpha_Aer[w][e][l][0] ) ) )
+                    ERR(retval);
 
-        start_ES[0] =e ;
-        if ( (retval = nc_put_vara_double( (int)nc_id_group_L2, (int)var_ids[7], start_ES, count_ES, (double*)&glbParam->rEndSig_ev_ch[e][0] ) ) )
-            ERR(retval) ;
+                if ( (retval = nc_put_vara_double( (int)nc_id_group_L2, (int)var_ids[indx_id[1]], start_3D, count_3D, (double*)&oDL2->beta_Aer[w][e][l][0] ) ) )
+                    ERR(retval);
 
-        if ( strcmp( oDL2->aeronet_file, "NOT_FOUND") !=0 )
-        {
-            start_LA[0] =e ;
-            if ( ( retval = nc_put_vara_double( (int)nc_id_group_L2_LIDAR_AERONET, var_ids[19], start_LA, count_LA, (double*)&oDL2->alpha_Aer_synergy[e][0] ) ) )
-                ERR(retval) ;
+                if ( (retval = nc_put_vara_double( (int)nc_id_group_L2, (int)var_ids[indx_id[2]], start_AOD, count_AOD, (double*)&oDL2->AOD_LR[w][e][l] ) ) )
+                    ERR(retval);
+            }
 
-            if ( (retval = nc_put_vara_double((int)nc_id_group_L2_LIDAR_AERONET, var_ids[20], start_LA, count_LA, (double*)&oDL2->beta_Aer_synergy[e][0] ) ) )
-                ERR(retval) ;
+            if( w==0 )
+            {
+                for ( int c=0 ; c <glbParam->nCh ; c++ )
+                {
+                    start_pr[0] = e ;
+                    start_pr[1] = c ;
+                    if ( (retval = nc_put_vara_double((int)nc_id_group_L2, (int)var_ids[2], start_pr, count_pr, (double*)&oDL2->pr2[e][c][0])))
+                        ERR(retval);
+                }
+
+                start_ES[0] =e ;
+                if ( (retval = nc_put_vara_double( (int)nc_id_group_L2, (int)var_ids[7], start_ES, count_ES, (double*)&glbParam->rEndSig_ev_ch[e][0] ) ) )
+                    ERR(retval) ;
+            }    
         }
     }
+
+    PutVar( (int)nc_id_group_L2, (int)var_ids[3], (const char*)"int", (int*)oDL2->Start_Time_AVG_L2 ) ;
+    PutVar( (int)nc_id_group_L2, (int)var_ids[4], (const char*)"int", (int*)oDL2->Stop_Time_AVG_L2 ) ;
 
     PutVar( (int)nc_id_group_L2, (int)var_ids[5] , (const char*)"double", (double*)glbParam->aZenithAVG  ) ;
     PutVar( (int)nc_id_group_L2, (int)var_ids[6] , (const char*)"double", (double*)glbParam->aAzimuthAVG ) ;
@@ -1450,25 +1454,203 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParam
 
     PutVar( (int)nc_id_group_L2, (int)var_ids[10], (const char*)"double", (double*)Ref_Range  ) ;
 
-    PutVar( (int)nc_id_group_L2, (int)var_ids[3], (const char*)"int", (int*)oDL2->Start_Time_AVG_L2 ) ;
-    PutVar( (int)nc_id_group_L2, (int)var_ids[4], (const char*)"int", (int*)oDL2->Stop_Time_AVG_L2 ) ;
-
     PutVar( (int)nc_id_group_L2, (int)var_ids[11], (const char*)"int", (int*)glbParam->avg_Points_Fernald ) ;
 
     PutVar( (int)nc_id_group_L2, (int)var_ids[12], (const char*)"double", (double*)&glbParam->r[0] ) ;
-
-    if ( strcmp( oDL2->aeronet_file, "NOT_FOUND") !=0 )
-    {
-        PutVar( (int)nc_id_group_L2_LIDAR_AERONET, (int)var_ids[21], (const char*)"double", (double*)&glbParam->r[0]      ) ;
-        PutVar( (int)nc_id_group_L2_AERONET      , (int)var_ids[13], (const char*)"int"   , (int*)   oDL2->AERONET_time   ) ;
-        PutVar( (int)nc_id_group_L2_AERONET      , (int)var_ids[14], (const char*)"double", (double*)oDL2->AERONET_AOD    ) ;
-        PutVar( (int)nc_id_group_L2_LIDAR_AERONET, (int)var_ids[15], (const char*)"double", (double*)oDL2->LR_inv         ) ;
-        PutVar( (int)nc_id_group_L2_AERONET      , (int)var_ids[16], (const char*)"double", (double*)oDL2->AOD_Lidar_Time ) ;
-        PutVar( (int)nc_id_group_L2_AERONET      , (int)var_ids[22], (const char*)"double", (double*)oDL2->Angs_Lidar_Time ) ;
-        PutVar( (int)nc_id_group_L2_LIDAR_AERONET, (int)var_ids[17], (const char*)"double", (double*)oDL2->AOD_inv        ) ;
-        PutVar( (int)nc_id_group_L2_AERONET      , (int)var_ids[18], (const char*)"double", (double*)oDL2->AERONET_Angs   ) ;
-    }
+    PutVar( (int)nc_id_group_L2, (int)var_ids[13], (const char*)"double", (double*)&oDL2->CofM[0] ) ;
 
             if ( (retval = nc_close(nc_id) ) )
                 ERR(retval);
+}
+
+void CNetCDF_Lidar::Add_AERONET_to_NETCDF( char *Path_File_Out, strcGlobalParameters *glbParam, CDataLevel_2 *oDL2 )
+{
+    int retval, nc_id ;
+    if ( ( retval = nc_open( Path_File_Out, NC_WRITE, &nc_id ) ) )
+    {
+        printf("\nAdd_AERONET_to_NETCDF()\n") ;
+        ERR(retval) ;
+    }
+    if ( ( retval = nc_redef( (int)nc_id ) ) ) // puts an open NetCDF dataset into define mode
+    {
+        printf("\nAdd_AERONET_to_NETCDF()\n") ;
+        ERR(retval);
+    }
+
+    int nc_id_group_L2_Data ;
+    if ( (retval = nc_inq_grp_ncid( (int)nc_id, (const char*)"L2_Data", (int*)&nc_id_group_L2_Data ) ) )
+        ERR(retval);
+    
+    int nc_id_group_L2_AERONET, nc_id_group_L2_LIDAR_AERONET ;
+    int id_dims_AERONET[2], id_dims_LIDAR_AERONET[2] ;
+
+    if ( (retval = nc_def_grp ( (int)nc_id_group_L2_Data, (const char*)"AERONET_Data", (int*)&nc_id_group_L2_AERONET ) ) )
+        ERR(retval) ;
+    DefineDims( (int)nc_id_group_L2_AERONET, (char*)"time_AERONET", (int)oDL2->i_Num_AERONET_data, (int*)&id_dims_AERONET[0] ) ;
+    DefineDims( (int)nc_id_group_L2_AERONET, (char*)"time_LIDAR"  , (int)glbParam->nEventsAVG    , (int*)&id_dims_AERONET[1] ) ;
+
+    if ( (retval = nc_def_grp ( (int)nc_id_group_L2_Data, (const char*)"LIDAR_AERONET_synergy", (int*)&nc_id_group_L2_LIDAR_AERONET ) ) )
+        ERR(retval) ;
+    DefineDims( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"time_LIDAR", (int)glbParam->nEventsAVG, (int*)&id_dims_LIDAR_AERONET[0] ) ;
+    DefineDims( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"range"     , (int)glbParam->nBins     , (int*)&id_dims_LIDAR_AERONET[1] ) ;
+
+    int var_ids[NVARS_LALINET_L2] ;
+
+    for (int w =0; w <glbParam->nCh_to_process_L2; w++)
+    {
+        int indx_var_id[11] ;
+        for( int i=0; i <11; i++ )
+            indx_var_id[i] = w*11 + i ;
+
+        if ( glbParam->iLambda[glbParam->indxWL_PDL2[w]] == 355 )
+        {
+            if ( strcmp( oDL2->aeronet_file, "NOT_FOUND") !=0 )
+            {
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Time"                     , (const char*)"double", (int)1, (int*)&id_dims_AERONET[0]  , (int*)&var_ids[ indx_var_id[0] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_AOD_340nm"                , (const char*)"double", (int)1, (int*)&id_dims_AERONET[0]  , (int*)&var_ids[ indx_var_id[1] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_AOD_355nm_at_LidarTime"   , (const char*)"double", (int)1, (int*)&id_dims_AERONET[1]  , (int*)&var_ids[ indx_var_id[2] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Angs_340-440nm_at_LidarTime", (const char*)"double", (int)1, (int*)&id_dims_AERONET[1], (int*)&var_ids[ indx_var_id[3] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Angstrom_Exponent_340-440nm", (const char*)"double", (int)1, (int*)&id_dims_AERONET[0], (int*)&var_ids[ indx_var_id[4] ] ) ;
+
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"LR_inv_355nm"                     , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[ indx_var_id[5] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"AOD_Lidar_355nm_vs_AERONET"       , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[ indx_var_id[6] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"Aerosol_Extinction_355nm_synergy" , (const char*)"double", (int)2, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[ indx_var_id[7] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"Aerosol_Backscatter_355nm_synergy", (const char*)"double", (int)2, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[ indx_var_id[8] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"range"                            , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[1], (int*)&var_ids[ indx_var_id[9] ] ) ;
+            }
+        }
+        else if ( glbParam->iLambda[glbParam->indxWL_PDL2[w]] == 351 )
+        {
+            if ( strcmp( oDL2->aeronet_file, "NOT_FOUND") !=0 )
+            {
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Time"                     , (const char*)"double", (int)1, (int*)&id_dims_AERONET[0]  , (int*)&var_ids[ indx_var_id[0] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_AOD_340nm"                , (const char*)"double", (int)1, (int*)&id_dims_AERONET[0]  , (int*)&var_ids[ indx_var_id[1] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_AOD_351nm_at_LidarTime"   , (const char*)"double", (int)1, (int*)&id_dims_AERONET[1]  , (int*)&var_ids[ indx_var_id[2] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Angs_340-440nm_at_LidarTime", (const char*)"double", (int)1, (int*)&id_dims_AERONET[1], (int*)&var_ids[ indx_var_id[3] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Angstrom_Exponent_340-440nm", (const char*)"double", (int)1, (int*)&id_dims_AERONET[0], (int*)&var_ids[ indx_var_id[4] ] ) ;
+
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"LR_inv_351nm"                     , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[ indx_var_id[5] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"AOD_Lidar_351nm_vs_AERONET"       , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[ indx_var_id[6] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"Aerosol_Extinction_351nm_synergy" , (const char*)"double", (int)2, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[ indx_var_id[7] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"Aerosol_Backscatter_351nm_synergy", (const char*)"double", (int)2, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[ indx_var_id[8] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"range"                            , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[1], (int*)&var_ids[ indx_var_id[9] ] ) ;
+            }
+        }
+        else if ( glbParam->iLambda[glbParam->indxWL_PDL2[w]] == 532 )
+        {
+            if ( strcmp( oDL2->aeronet_file, "NOT_FOUND") !=0 )
+            {
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Time"                     , (const char*)"double", (int)1, (int*)&id_dims_AERONET[0]  , (int*)&var_ids[ indx_var_id[0] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_AOD_500nm"                , (const char*)"double", (int)1, (int*)&id_dims_AERONET[0]  , (int*)&var_ids[ indx_var_id[1] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_AOD_532nm_at_LidarTime"   , (const char*)"double", (int)1, (int*)&id_dims_AERONET[1]  , (int*)&var_ids[ indx_var_id[2] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Angs_440-675nm_at_LidarTime", (const char*)"double", (int)1, (int*)&id_dims_AERONET[1], (int*)&var_ids[ indx_var_id[3] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Angstrom_Exponent_440-675nm", (const char*)"double", (int)1, (int*)&id_dims_AERONET[0], (int*)&var_ids[ indx_var_id[4] ] ) ;
+
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"LR_inv_532nm"                     , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[ indx_var_id[5] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"AOD_Lidar_532nm_vs_AERONET"       , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[ indx_var_id[6] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"Aerosol_Extinction_532nm_synergy" , (const char*)"double", (int)2, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[ indx_var_id[7] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"Aerosol_Backscatter_532nm_synergy", (const char*)"double", (int)2, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[ indx_var_id[8] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"range"                            , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[1], (int*)&var_ids[ indx_var_id[9] ] ) ;
+            }
+        }
+        else if ( glbParam->iLambda[glbParam->indxWL_PDL2[w]] == 1064 )
+        {
+            if ( strcmp( oDL2->aeronet_file, "NOT_FOUND") !=0 )
+            {
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Time"                     , (const char*)"double", (int)1, (int*)&id_dims_AERONET[0]  , (int*)&var_ids[ indx_var_id[0] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_AOD_1020nm"               , (const char*)"double", (int)1, (int*)&id_dims_AERONET[0]  , (int*)&var_ids[ indx_var_id[1] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_AOD_1064nm_at_LidarTime"  , (const char*)"double", (int)1, (int*)&id_dims_AERONET[1]  , (int*)&var_ids[ indx_var_id[2] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Angs_500-870nm_at_LidarTime", (const char*)"double", (int)1, (int*)&id_dims_AERONET[1], (int*)&var_ids[ indx_var_id[3] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_AERONET      , (char*)"AERONET_Angstrom_Exponent_500-870nm", (const char*)"double", (int)1, (int*)&id_dims_AERONET[0], (int*)&var_ids[ indx_var_id[4] ] ) ;
+
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"LR_inv_1064nm"                    , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[ indx_var_id[5] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"AOD_Lidar_1064nm_vs_AERONET"      , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[ indx_var_id[6] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"Aerosol_Extinction_1064nm_synergy" , (const char*)"double", (int)2, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[ indx_var_id[7] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"Aerosol_Backscatter_1064nm_synergy", (const char*)"double", (int)2, (int*)&id_dims_LIDAR_AERONET[0], (int*)&var_ids[ indx_var_id[8] ] ) ;
+                DefineVariable( (int)nc_id_group_L2_LIDAR_AERONET, (char*)"range"                            , (const char*)"double", (int)1, (int*)&id_dims_LIDAR_AERONET[1], (int*)&var_ids[ indx_var_id[9] ] ) ;
+            }
+        }
+    }
+    
+
+        if ( (retval = nc_enddef(nc_id)) )
+            ERR(retval);
+
+    // LA: LIDAR - AERONET
+    size_t start_2D[2], count_2D[2];
+    start_2D[0] = 0 ;   count_2D[0] = 1 ; // TIME
+    start_2D[1] = 0 ;   count_2D[1] = glbParam->nBins ; // RANGE
+
+    for (int w =0; w <glbParam->nCh_to_process_L2; w++)
+    {
+        int indx_var_id[11] ;
+        for( int i=0; i <11; i++ )
+            indx_var_id[i] = w*11 + i ;
+
+        PutVar( (int)nc_id_group_L2_AERONET      , (int)var_ids[indx_var_id[0]], (const char*)"int"   , (int*)   oDL2->AERONET_time       ) ;
+        PutVar( (int)nc_id_group_L2_AERONET      , (int)var_ids[indx_var_id[1]], (const char*)"double", (double*)oDL2->AERONET_AOD[w]     ) ;
+        PutVar( (int)nc_id_group_L2_AERONET      , (int)var_ids[indx_var_id[2]], (const char*)"double", (double*)oDL2->AOD_Lidar_Time[w]  ) ;
+        PutVar( (int)nc_id_group_L2_AERONET      , (int)var_ids[indx_var_id[3]], (const char*)"double", (double*)oDL2->Angs_Lidar_Time[w] ) ;
+        PutVar( (int)nc_id_group_L2_AERONET      , (int)var_ids[indx_var_id[4]], (const char*)"double", (double*)oDL2->AERONET_Angs[w]    ) ;
+        PutVar( (int)nc_id_group_L2_LIDAR_AERONET, (int)var_ids[indx_var_id[5]], (const char*)"double", (double*)oDL2->LR_inv[w]          ) ;
+        PutVar( (int)nc_id_group_L2_LIDAR_AERONET, (int)var_ids[indx_var_id[6]], (const char*)"double", (double*)oDL2->AOD_inv[w]         ) ;
+        PutVar( (int)nc_id_group_L2_LIDAR_AERONET, (int)var_ids[indx_var_id[9]], (const char*)"double", (double*)&glbParam->r[0]          ) ;
+
+    for( int e=0 ; e <glbParam->nEventsAVG ; e++ )
+    {
+        start_2D[0] =e ;
+        if ( ( retval = nc_put_vara_double( (int)nc_id_group_L2_LIDAR_AERONET, var_ids[indx_var_id[7]], start_2D, count_2D, (double*)&oDL2->alpha_Aer_synergy[w][e][0] ) ) )
+            ERR(retval) ;
+
+        if ( ( retval = nc_put_vara_double((int)nc_id_group_L2_LIDAR_AERONET, var_ids[indx_var_id[8]], start_2D, count_2D, (double*)&oDL2->beta_Aer_synergy[w][e][0] ) ) )
+            ERR(retval) ;
+    }
+    }
+
+    if ( (retval = nc_close(nc_id) ) )
+        ERR(retval);
+}
+
+void CNetCDF_Lidar::Add_Angstrom_to_NETCDF( char *Path_File_Out, strcGlobalParameters *glbParam, CDataLevel_2 *oDL2 )
+{
+    int retval, nc_id ;
+    if ( ( retval = nc_open( Path_File_Out, NC_WRITE, &nc_id ) ) )
+    {
+        printf("\n\033[31mERROR::Add_Angstrom_to_NETCDF()\033[0m\n") ;
+        ERR(retval) ;
+    }
+    if ( ( retval = nc_redef( (int)nc_id ) ) )
+    {
+        printf("\n\033[31mERROR::Add_Angstrom_to_NETCDF()\033[0m\n") ;
+        ERR(retval);
+    }
+
+    int nc_id_group_L2_Data ;
+    if ( (retval = nc_inq_grp_ncid( (int)nc_id, (const char*)"L2_Data", (int*)&nc_id_group_L2_Data ) ) )
+        ERR(retval);
+    
+    int     id_dims_L2_Data[2] ;
+    if ( (retval = nc_inq_dimid( (int)nc_id_group_L2_Data, (const char*)"time_avg_L2", (int*)&id_dims_L2_Data[0] ) ) )
+        ERR(retval) ;
+    if ( (retval = nc_inq_dimid( (int)nc_id_group_L2_Data, (const char*)"range"      , (int*)&id_dims_L2_Data[1] ) ) )
+        ERR(retval) ;
+    
+    int var_id_AngsExp ;
+    DefineVariable( (int)nc_id_group_L2_Data, (char*)"AngstromExp_355nm_532nm", (const char*)"double", (int)2, (int*)id_dims_L2_Data, (int*)&var_id_AngsExp  ) ;
+
+                if ( (retval = nc_enddef(nc_id)) )
+                    ERR(retval);
+
+    size_t start_2D[2], count_2D[2] ;
+    start_2D[0] = 0 ;   count_2D[0] = 1 ; // time -> glbParam->nEventsAVG
+    start_2D[1] = 0 ;   count_2D[1] = glbParam->nBins ; // range -> glbParam->nBins
+    for ( int e=0 ; e <glbParam->nEventsAVG ; e++ )
+    {
+        start_2D[0] =e ;
+        if ( ( retval = nc_put_vara_double( (int)nc_id_group_L2_Data, var_id_AngsExp, start_2D, count_2D, (double*)&oDL2->AngstromExp_355_532[e][0] ) ) )
+            ERR(retval) ;
+    }
+
+    if ( (retval = nc_close(nc_id) ) )
+        ERR(retval);
 }

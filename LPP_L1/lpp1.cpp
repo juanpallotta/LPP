@@ -49,7 +49,7 @@ int main( int argc, char *argv[] )
 // NETCDF FILE STUFF
     int  ncid   ;
     int  retval ;
-    
+
     if ( ( retval = nc_open( glbParam.Path_File_In, NC_NOWRITE, &ncid ) ) )
         ERR(retval);
 
@@ -92,13 +92,13 @@ int main( int argc, char *argv[] )
     int     dim_sizes[3] = {glbParam.nEventsAVG, glbParam.nCh, glbParam.nBins} ;
     allocate_memory_matrix( (void*)&data_File_L1, 3, dim_sizes, "double" ) ;
 
-    int *Raw_Data_Start_Time_AVG = (int*) new int [glbParam.nEventsAVG] ;   memset( (int*)Raw_Data_Start_Time_AVG, 0, (sizeof(int)*glbParam.nEventsAVG) ) ;
-    int *Raw_Data_Stop_Time_AVG  = (int*) new int [glbParam.nEventsAVG] ;   memset( (int*)Raw_Data_Stop_Time_AVG , 0, (sizeof(int)*glbParam.nEventsAVG) ) ;
+    glbParam.Raw_Data_Start_Time_AVG = (int*) new int [glbParam.nEventsAVG] ;   memset( (int*)glbParam.Raw_Data_Start_Time_AVG, 0, (sizeof(int)*glbParam.nEventsAVG) ) ;
+    glbParam.Raw_Data_Stop_Time_AVG  = (int*) new int [glbParam.nEventsAVG] ;   memset( (int*)glbParam.Raw_Data_Stop_Time_AVG , 0, (sizeof(int)*glbParam.nEventsAVG) ) ;
 
     if ( glbParam.numEventsToAvg ==1 ) // PDL0 --> PDL1 WHITHOUT AVERAGING
     {
-        oNCL.ReadVar( (int)ncid, (const char*)"Raw_Data_Start_Time", (int*)Raw_Data_Start_Time_AVG ) ;
-        oNCL.ReadVar( (int)ncid, (const char*)"Raw_Data_Stop_Time" , (int*)Raw_Data_Stop_Time_AVG  ) ;
+        oNCL.ReadVar( (int)ncid, (const char*)"Raw_Data_Start_Time", (int*)glbParam.Raw_Data_Start_Time_AVG ) ;
+        oNCL.ReadVar( (int)ncid, (const char*)"Raw_Data_Stop_Time" , (int*)glbParam.Raw_Data_Stop_Time_AVG  ) ;
 
         oNCL.ReadVar( (int)ncid, (const char*)"Zenith" , (double*)glbParam.aZenithAVG  ) ;
         oNCL.ReadVar( (int)ncid, (const char*)"Azimuth", (double*)glbParam.aAzimuthAVG ) ;
@@ -150,7 +150,7 @@ int main( int argc, char *argv[] )
 
         oDL1->oLOp->Average_in_Time_Lidar_Profiles( (strcGlobalParameters*)&glbParam, (double***)data_File_L0, (double***)data_File_L1, 
                                         (int*)Raw_Data_Start_Time    , (int*)Raw_Data_Stop_Time, 
-                                        (int*)Raw_Data_Start_Time_AVG, (int*)Raw_Data_Stop_Time_AVG
+                                        (int*)glbParam.Raw_Data_Start_Time_AVG, (int*)glbParam.Raw_Data_Stop_Time_AVG
                                     ) ;
     } // else // PDL0 --> PDL1 BY AVERAGING glbParam.numEventsToAvg PROFILES
 
@@ -179,10 +179,11 @@ int main( int argc, char *argv[] )
                             ERR(retval);
 
 //! /////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
     // MOLECULAR DATA READOUT FOR EACH CHANNEL (MUST BE FOR EACH LAMBDA)
     CMolecularData  *oMolData = (CMolecularData*) new CMolecularData  ( (strcGlobalParameters*)&glbParam ) ;
     glbParam.evSel = -10 ;
+    glbParam.chSel = (int)glbParam.indxWL_PDL1[0] ;
+    glbParam.indxCh_to_process = 0 ;
     oMolData->Get_Mol_Data_L1( (strcGlobalParameters*)&glbParam ) ;
 
     double ***pr_corr = nullptr ;
@@ -239,50 +240,68 @@ int main( int argc, char *argv[] )
         int dim_sizes[2] = { glbParam.nEventsAVG, glbParam.nBins } ;
         allocate_memory_matrix( (void*)&oDL1->pr_for_cloud_mask, 2, dim_sizes, "double" ) ;
     }
-
     for (int e=0 ; e <glbParam.nEventsAVG ; e++)
         memcpy(oDL1->pr_for_cloud_mask[e], pr_corr[e][glbParam.indxWL_PDL1[0]], sizeof(double) * glbParam.nBins) ;
 
     printf("\n========================================> Layer detection algorithm <================================================================================") ;
-    for ( int t=0 ; t <glbParam.nEventsAVG ; t++ )
+
+    for ( int c =0 ; c <glbParam.nCh_to_process_L1 ; c++)
     {
-        glbParam.evSel = t ;
-        printf("\n") ;
-        for ( int c=0 ; c <glbParam.nCh ; c++ )
+        glbParam.indxCh_to_process = c ; // indxCh_to_process: [0-(nCh_to_process_L2-1)]
+        for ( int ch=0 ; ch <glbParam.nCh ; ch++ ) //* nCh_to_process_L1 = 1 SIEMPRE
         {
-            glbParam.chSel = c ;
-            printf("\nEvent: %d/%d \t Ch= %02d - Wavelenght: %04d nm", t, glbParam.nEventsAVG-1, c, glbParam.iLambda[c] ) ;
-
-            if ( c == glbParam.indxWL_PDL1[0] )
+            if ( glbParam.indxWL_PDL1[glbParam.indxCh_to_process] == ch )
             {
-                oMolData->Fill_dataMol_L1( (strcGlobalParameters*)&glbParam ) ;
-                if ( strcmp( oDL1->oLOp->compute_layer_mask.c_str(), "YES" ) ==0 )
+                glbParam.chSel = glbParam.indxWL_PDL1[glbParam.indxCh_to_process] ; // chSel: [0-(nch-1)]
+                for ( int t=0 ; t <glbParam.nEventsAVG ; t++ )
                 {
-                    printf("   --> Getting layers limits") ;
-                    if ( strcmp(  oDL1->oLOp->compute_pbl_mask.c_str(), "YES" ) ==0 )    printf(" and PBL layer. ") ;
+                    glbParam.evSel = t ;
+                    // printf("\n glbParam.nCh_to_process_L1= %d \n glbParam.indxWL_PDL1[0]= %d \n", glbParam.nCh_to_process_L1, glbParam.indxWL_PDL1[0] ) ;
+                    // glbParam.chSel = ch ; //* ESTO INDEXA DENTRO DE TODOS LOS CANALES.
+                    printf("\nEvent: %d/%d \t Ch= %02d - Wavelenght: %04d nm", t, glbParam.nEventsAVG-1, glbParam.chSel, glbParam.iLambda[glbParam.chSel] ) ;
 
-                    oDL1->oLOp->Layer_Mask( (double*)&oDL1->pr_for_cloud_mask[t][0], (strcMolecularData*)&oMolData->dataMol, (strcGlobalParameters*)&glbParam ) ;
-                }
-                else
-                    printf("\t Cloud profiles are not computed. \t") ;
+                    // if ( glbParam.chSel == glbParam.indxWL_PDL1[0] )
+                    // {
+                    //     glbParam.chSel = 0 ;
+                    //     glbParam.indxCh_to_process = 0 ;
+                    oMolData->Fill_dataMol_L1( (strcGlobalParameters*)&glbParam ) ;
+                    if ( strcmp( oDL1->oLOp->compute_layer_mask.c_str(), "YES" ) ==0 )
+                    {
+                        printf("   --> Getting layers limits... ") ;
+                        if ( strcmp(  oDL1->oLOp->compute_pbl_mask.c_str(), "YES" ) ==0 )    printf(" and PBL layer. ") ;
+                        oDL1->oLOp->Layer_Mask( (double*)&oDL1->pr_for_cloud_mask[t][0], (strcMolecularData*)&oMolData->dataMol, (strcGlobalParameters*)&glbParam ) ;
+                    }
+                    else
+                        printf("\t Cloud profiles are not computed. \t") ;
 
-                if ( (oDL1->oLOp->cloudProfiles[t].nClouds) >0 )
-                    // printf( "\t\t\t\t\t %d layer detected ", oDL1->oLOp->cloudProfiles[t].nClouds ) ;
-                    printf(". Lower layer detected at height %lf m asl ", oMolData->dataMol.zr[ oDL1->oLOp->cloudProfiles[t].indxInitClouds[0] ] ) ;
-                else
-                    printf(" NO layer detected at %lf zenithal angle ", glbParam.aZenithAVG[t]  ) ;
-            }
-        } // for ( int c=0 ; c <glbParam.nCh ; c++ )
-    } // for ( int t=0 ; t <glbParam.nEventsAVG ; t++ )
+                    if ( (oDL1->oLOp->cloudProfiles[t].nClouds) >0 )
+                        // printf( "\t\t\t\t\t %d layer detected ", oDL1->oLOp->cloudProfiles[t].nClouds ) ;
+                        printf(". Lower layer detected at height %lf m asl ", oMolData->dataMol.zr[ oDL1->oLOp->cloudProfiles[t].indxInitClouds[0] ] ) ;
+                    else
+                        printf(" NO layer detected at %lf zenithal angle ", glbParam.aZenithAVG[t]  ) ;
+                    // } // if ( glbParam.chSel == glbParam.indxWL_PDL1[0] )
+                } // for ( int t=0 ; t <glbParam.nEventsAVG ; t++ )
+            } // if ( glbParam.indxWL_PDL1[glbParam.indxCh_to_process] == ch )
+            printf("\n") ;
+        } // for ( int ch=0 ; ch <glbParam.nCh ; ch++ )
+    } // for ( int c =0 ; c <glbParam.nCh_to_process_L1 ; c++)
 
     printf("\n\n\t\033[34m Lidar Analisys PDL1 Done\033[0m\n\n") ; // BLUE
     printf( "\n\n\033[32mSaving the NetCDF file\033[0m %s\n", glbParam.Path_File_Out ) ;  // GREEN
 
     glbParam.evSel = -10 ; // SET THE EVENT SELECTED NEGATIVE TO FILLING OF THE MOLECUALR DATA AT ZENITH=0
+    glbParam.chSel = 0 ;
     oMolData->Fill_dataMol_L1( (strcGlobalParameters*)&glbParam ) ;
 
     oNCL.Save_LALINET_NCDF_PDL1( (char*)glbParam.Path_File_Out, (strcGlobalParameters*)&glbParam, (CDataLevel_1*)oDL1, (double***)pr_corr, 
-                                 (int*)Raw_Data_Start_Time_AVG, (int*)Raw_Data_Stop_Time_AVG, (CMolecularData*)oMolData ) ;
+                                 (int*)glbParam.Raw_Data_Start_Time_AVG, (int*)glbParam.Raw_Data_Stop_Time_AVG, (CMolecularData*)oMolData ) ;
+
+    //! ADD MOLECULAR DATA HERE LOOPING TROUGHT THE DIFFERENT CHANNELS TO PROCESS
+    // for(int ch=0 ; ch <= glbParam.nCh_to_process_L1 ; ch++)
+    // {
+    //     glbParam.indxCh_to_process = ch ; // indxCh_to_process: [0-(nCh_to_process_L2-1)]
+    //     oDL2->Add_MOLECULAR_DATA_to_NCDF( (char*)glbParam.Path_File_Out, (strcGlobalParameters*)&glbParam, (CDataLevel_2*)oDL2 ) ;
+    // }  
 
     printf("\n\n\033[34m---- lidarAnalisys_PDL1 (END) -----------------------------------------------------------------------------\033[0m\n\n") ;  // BLUE
     

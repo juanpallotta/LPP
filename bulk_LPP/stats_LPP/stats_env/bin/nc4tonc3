@@ -1,0 +1,6 @@
+#!/home/juan/LPP/bulk_LPP/stats_lpp/stats_env/bin/python3
+import sys
+from netCDF4.utils import nc4tonc3
+if __name__ == '__main__':
+    sys.argv[0] = sys.argv[0].removesuffix('.exe')
+    sys.exit(nc4tonc3())

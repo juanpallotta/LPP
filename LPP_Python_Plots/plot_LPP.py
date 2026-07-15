@@ -1,22 +1,9 @@
 #!/usr/bin/env python3
 """
-Script to read and plot data from NetCDF files.
-
-This script reads a NetCDF file and plots:
-1. Cloud_Mask and Raw_Lidar_Data_L1 variables from the L1_Data group (if they exist) as 2D images (Data level 1 plots).
-2. Aerosol_Extinction_<X>nm and Aerosol_Backscatter_<X>nm variables from the L2_Data group (if they exist) as 1D and 2D (ColorMap) plots (Data level 2 plots).
-3. Range_Corrected_Lidar_Signal_L2 variable from the L2_Data group (if it exists) as both 1D and 2D (ColorMap) plots.
-4. AERONET and Lidar AOD comparison plots.
-5. AOD_LR variable from the L2_Data group (if it exists) as a 2D image (multi-line plot).
-6. AERONET Angstrom Exponent variables from the AERONET_Data group (if they exist).
+Refactored script to read and plot data from NetCDF files based on prompt_plot_LPP.md.
 
 Usage:
-    python plot_netcdf.py <path_to_netcdf_file> <output_dir> [time_index]
-    
-Arguments:
-    path_to_netcdf_file: Path to the NetCDF file to process
-    output_dir: Directory where the PNG files must be saved
-    time_index: (Optional) Time index for Aerosol_Extinction plot (default: 0)
+    python plot_LPP.py <path_to_netcdf_file> <output_dir>
 """
 
 import sys
@@ -27,19 +14,11 @@ import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 from datetime import datetime, timezone
+import re
 
 
 def check_group_exists(dataset, group_name):
-    """
-    Check if a group exists in the NetCDF dataset.
-    
-    Args:
-        dataset: NetCDF4 Dataset object
-        group_name: Name of the group to check
-        
-    Returns:
-        bool: True if group exists, False otherwise
-    """
+    """Check if a group exists in the NetCDF dataset."""
     try:
         return group_name in dataset.groups
     except AttributeError:
@@ -47,16 +26,7 @@ def check_group_exists(dataset, group_name):
 
 
 def check_variable_exists(group, variable_name):
-    """
-    Check if a variable exists in a NetCDF group.
-    
-    Args:
-        group: NetCDF4 Group object
-        variable_name: Name of the variable to check
-        
-    Returns:
-        bool: True if variable exists, False otherwise
-    """
+    """Check if a variable exists in a NetCDF group."""
     try:
         return variable_name in group.variables
     except AttributeError:
@@ -64,1303 +34,990 @@ def check_variable_exists(group, variable_name):
 
 
 def unix_to_datetime(unix_times):
-    """
-    Convert Unix timestamp(s) to datetime object(s).
-    
-    Args:
-        unix_times: Single Unix timestamp or array of Unix timestamps
-        
-    Returns:
-        datetime object or array of datetime objects
-    """
+    """Convert Unix timestamp(s) to UTC datetime object(s)."""
     if isinstance(unix_times, (list, np.ndarray)):
         return np.array([datetime.fromtimestamp(t, tz=timezone.utc) for t in unix_times])
     else:
         return datetime.fromtimestamp(unix_times, tz=timezone.utc)
 
 
-def get_l2_selected_wavelength(dataset, l2_group):
-    """
-    Return the selected wavelength and channel index from the L2_Data group.
-    """
-    channel_index = 0
+def get_wavelength_color(wavelength_str):
+    """Return color (blue/green/red/black) based on wavelength."""
     try:
-        channel_index = int(getattr(l2_group, 'indxChannel_for_Fernald_inv'))
-    except Exception:
-        pass
-
-    if check_variable_exists(dataset, 'Wavelengths'):
-        wavelengths = np.asarray(dataset.variables['Wavelengths'][:])
-        if 0 <= channel_index < len(wavelengths):
-            wavelength = wavelengths[channel_index]
-            if isinstance(wavelength, bytes):
-                wavelength = wavelength.decode('utf-8')
-            return wavelength, channel_index
-
-    return None, channel_index
-
-
-def wavelength_color(wavelength):
-    """
-    Return a plotting color based on the closest standard wavelength.
-    """
-    try:
-        w = float(wavelength)
-    except Exception:
-        return '#000000'
-
-    choices = {
-        355.0: '#0000FF',
-        532.0: '#008000',
-        1064.0: '#FF0000',
-    }
-    closest = min(choices.keys(), key=lambda x: abs(x - w))
-    return choices[closest]
-
-
-def parse_wavelength_from_string(text):
-    """
-    Extract a wavelength value from a string containing '<X>nm'.
-    """
-    import re
-    match = re.search(r'(\d+\.?\d*)\s*nm', str(text))
-    if match:
-        try:
-            return float(match.group(1))
-        except ValueError:
-            return None
-    return None
-
-
-def plot_layer_mask(dataset, output_dir=None):
-    """
-    Plot the Layer_Mask variable from the L1_Data group (Data level 1 plots).
+        w = float(wavelength_str)
+    except (ValueError, TypeError):
+        # Try extracting numbers from string
+        match = re.search(r'(\d+)', str(wavelength_str))
+        if match:
+            w = float(match.group(1))
+        else:
+            return 'black'
     
-    Args:
-        dataset: NetCDF4 Dataset object
-        output_dir: Directory to save the plot (default: same as input file)
-    """
-    # Check if L1_Data group exists
+    if abs(w - 355.0) <= 20.0:
+        return 'blue'
+    elif abs(w - 532.0) <= 20.0:
+        return 'green'
+    elif abs(w - 1064.0) <= 20.0:
+        return 'red'
+    else:
+        return 'black'
+
+
+def format_utc_time(unix_time):
+    """Convert unix timestamp to formatted UTC time string."""
+    return unix_to_datetime(unix_time).strftime('%Y-%m-%d %H:%M:%S')
+
+
+def get_file_date_prefix(unix_time):
+    """Get YYYYMMDD date prefix from unix time."""
+    return unix_to_datetime(unix_time).strftime('%Y%m%d')
+
+
+def plot_layer_mask(dataset, output_dir):
+    """Plot Layer Mask (L1 colormap)."""
     if not check_group_exists(dataset, 'L1_Data'):
-        print("Group 'L1_Data' does not exist in the NetCDF file.")
+        print("Group 'L1_Data' not found. Skipping Layer Mask plot.")
         return
-    
+
     l1_group = dataset.groups['L1_Data']
     
-    # Check if Layer_Mask variable exists
-    if not check_variable_exists(l1_group, 'Layer_Mask'):
-        print("Warning: Variable 'Layer_Mask' does not exist in group 'L1_Data'.")
-        return
-    
-    # Check if Start_Time_AVG_L1 variable exists
-    if not check_variable_exists(l1_group, 'Start_Time_AVG_L1'):
-        print("Warning: Variable 'Start_Time_AVG_L1' does not exist in group 'L1_Data'.")
-        return
-    
-    # Check if range variable exists
-    if not check_variable_exists(l1_group, 'range'):
-        print("Warning: Variable 'range' does not exist in group 'L1_Data'.")
-        return
-    
-    # Read the data
-    layer_mask = l1_group.variables['Layer_Mask'][:]
-    unix_time = l1_group.variables['Start_Time_AVG_L1'][:]
-    range_data = l1_group.variables['range'][:]
-    
-    # Convert Unix time to datetime
-    time_datetime = unix_to_datetime(unix_time)
-    
-    # Create the plot
-    fig, ax = plt.subplots(figsize=(12, 6))
-    
-    # Plot Layer_Mask as 2D image
-    # Use a colormap that highlights clouds/aerosols (1) vs clear sky (0)
-    # 'Blues' colormap: white for clear sky (0), blue for layers (1)
-    im = ax.pcolormesh(time_datetime, range_data, layer_mask.T, 
-                       cmap='Blues', vmin=0, vmax=1, shading='auto')
-    
-    # Format x-axis to show dates nicely
-    ax.xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m-%d\n%H:%M:%S'))
-    ax.xaxis.set_major_locator(mdates.AutoDateLocator())
-    plt.setp(ax.xaxis.get_majorticklabels(), rotation=45, ha='right')
-    
-    # Labels and title
-    ax.set_xlabel('Time (UTC)', fontsize=12, fontweight='bold')
-    ax.set_ylabel('Range (m)', fontsize=12, fontweight='bold')
-    ax.set_title('Layer Mask (L1)', fontsize=14, fontweight='bold')
+    required_vars = ['Layer_Mask', 'Start_Time_AVG_L1', 'Stop_Time_AVG_L1', 'range']
+    for v in required_vars:
+        if not check_variable_exists(l1_group, v):
+            print(f"Required variable '{v}' not found in L1_Data. Skipping Layer Mask plot.")
+            return
 
-    # Limit range to 20000 meters
-    ax.set_ylim(0, 20000)
+    layer_mask = l1_group.variables['Layer_Mask'][:]
+    start_times = l1_group.variables['Start_Time_AVG_L1'][:]
+    stop_times = l1_group.variables['Stop_Time_AVG_L1'][:]
+    range_data = l1_group.variables['range'][:]
+
+    # Calculate x-axis mean time and convert to UTC
+    mean_times = (start_times + stop_times) / 2.0
+    time_datetime = unix_to_datetime(mean_times)
+
+    # Get wavelength for title
+    wavelength = "Unknown"
+    channel_idx = 0
+    if hasattr(l1_group, 'indxChannel_for_Layer_Mask'):
+        try:
+            channel_idx = int(getattr(l1_group, 'indxChannel_for_Layer_Mask'))
+        except (ValueError, TypeError):
+            pass
+
+    if 'Wavelengths' in l1_group.variables:
+        w_var = l1_group.variables['Wavelengths'][:]
+        if channel_idx < len(w_var):
+            wavelength = str(w_var[channel_idx])
+    elif 'Wavelengths' in dataset.variables:
+        w_var = dataset.variables['Wavelengths'][:]
+        if channel_idx < len(w_var):
+            wavelength = str(w_var[channel_idx])
+            
+    if isinstance(wavelength, bytes) or hasattr(wavelength, 'decode'):
+        wavelength = wavelength.decode('utf-8')
+
+    # Create figure
+    fig, ax = plt.subplots(figsize=(10, 6))
+
+    # Transpose layer_mask to have time on x-axis and range on y-axis
+    # Use ListedColormap: Clear sky (0) is light sky blue/white, cloud (1) is dark blue
+    from matplotlib.colors import ListedColormap
+    custom_cmap = ListedColormap(['#f7fbff', '#08306b'])
     
-    # Add colorbar
-    cbar = plt.colorbar(im, ax=ax, label='Layer Mask')
-    cbar.set_ticks([0, 1])
-    cbar.set_ticklabels(['Clear Sky', 'Layer'])
-    
-    # Grid for better readability
-    ax.grid(True, alpha=0.3, linestyle='--')
-    
-    # Tight layout to prevent label cutoff
+    im = ax.pcolormesh(time_datetime, range_data, layer_mask.T, cmap=custom_cmap, vmin=0, vmax=1, shading='auto')
+
+    # Find channel index for the slice
+    l2_channel_idx = None
+    if 'L2_Data' in dataset.groups:
+        l2_group = dataset.groups['L2_Data']
+        if 'indxChannel_for_Layer_Mask' in l2_group.variables:
+            l2_channel_idx = int(l2_group.variables['indxChannel_for_Layer_Mask'][0])
+        elif hasattr(l2_group, 'indxChannel_for_Layer_Mask'):
+            l2_channel_idx = int(getattr(l2_group, 'indxChannel_for_Layer_Mask'))
+            
+    if l2_channel_idx is None:
+        l2_channel_idx = channel_idx
+
+    # Plot maximum range for each profile
+    if 'MaxRangeAnalysis' in l1_group.variables:
+        max_range_data = l1_group.variables['MaxRangeAnalysis'][:]
+        if l2_channel_idx < max_range_data.shape[1]:
+            ax.plot(time_datetime, max_range_data[:, l2_channel_idx], 'r-', label='Max. range')
+            ax.legend(loc='upper right')
+
+    if len(time_datetime) <= 1:
+        ax.text(0.5, 0.5, "No colormap is produce since there is only one profile to plot.", 
+                transform=ax.transAxes, fontsize=12, color='red', alpha=0.8, ha='center', va='center', fontweight='bold')
+
+    # Labels and Limits
+    ax.set_xlabel('Time (UTC)', fontsize=11, fontweight='bold')
+    ax.set_ylabel('Range [m]', fontsize=11, fontweight='bold')
+    ax.set_ylim(0, min(20000, np.max(range_data)))
+
+    # Title with two rows
+    t_start_str = format_utc_time(start_times[0])
+    t_stop_str = format_utc_time(stop_times[-1])
+    title = f"Layer Mask (L1) @ {wavelength} nm \nStart time: {t_start_str} - Stop time: {t_stop_str} UTC"
+    ax.set_title(title, fontsize=12, fontweight='bold')
+
+    # Format Date/Time on X axis
+    ax.xaxis.set_major_formatter(mdates.DateFormatter('%H:%M:%S'))
+    ax.xaxis.set_major_locator(mdates.AutoDateLocator())
+    plt.setp(ax.xaxis.get_majorticklabels(), rotation=30, ha='right')
+
+    ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
+
+    # Colorbar
+    cbar = plt.colorbar(im, ax=ax, ticks=[0, 1])
+    cbar.ax.set_yticklabels(['Clear Sky', 'Layer'])
+    cbar.set_label('Layer Mask Status', fontweight='bold')
+
     plt.tight_layout()
     
-    # Save the plot
-    if output_dir is None:
-        output_path = Path('Layer_Mask.png')
-    else:
-        output_path = Path(output_dir) / 'Layer_Mask.png'
-    
-    plt.savefig(output_path, dpi=300, bbox_inches='tight')
-    print(f"Plot saved successfully: {output_path.absolute()}")
-    
-    # Close the figure to free memory
+    # Save Plot
+    date_prefix = get_file_date_prefix(start_times[0])
+    out_file = Path(output_dir) / f"{date_prefix}_Layer_Mask.png"
+    plt.savefig(out_file, dpi=300, bbox_inches='tight')
+    print(f"Saved Layer Mask plot: {out_file}")
     plt.close(fig)
 
 
-def plot_range_corrected_lidar_signal_l1_colormap(dataset, output_dir=None):
-    """
-    Plot range-corrected Raw_Lidar_Data_L1 from the L1_Data group as a 2D ColorMap.
-
-    A channel slice is selected via the indxChannel_for_Cloud_Mask group attribute.
-    Each (time, range) value is multiplied by range squared before plotting.
-    """
+def plot_raw_lidar_data_l1(dataset, output_dir):
+    """Plot Raw Lidar Data L1 (L1 colormap)."""
     if not check_group_exists(dataset, 'L1_Data'):
-        print("Group 'L1_Data' does not exist in the NetCDF file.")
+        print("Group 'L1_Data' not found. Skipping Raw Lidar Data L1 plot.")
         return
 
     l1_group = dataset.groups['L1_Data']
+    
+    required_vars = ['Raw_Lidar_Data_L1', 'Start_Time_AVG_L1', 'Stop_Time_AVG_L1', 'range']
+    for v in required_vars:
+        if not check_variable_exists(l1_group, v):
+            print(f"Required variable '{v}' not found in L1_Data. Skipping Raw Lidar Data L1 plot.")
+            return
 
-    if not check_variable_exists(l1_group, 'Raw_Lidar_Data_L1'):
-        print("Warning: Variable 'Raw_Lidar_Data_L1' does not exist in group 'L1_Data'.")
-        return
+    raw_data = l1_group.variables['Raw_Lidar_Data_L1'][:]
+    start_times = l1_group.variables['Start_Time_AVG_L1'][:]
+    stop_times = l1_group.variables['Stop_Time_AVG_L1'][:]
+    range_data = l1_group.variables['range'][:]
 
-    if not check_variable_exists(l1_group, 'Start_Time_AVG_L1'):
-        print("Warning: Variable 'Start_Time_AVG_L1' does not exist in group 'L1_Data'.")
-        return
+    # Calculate x-axis mean time and convert to UTC
+    mean_times = (start_times + stop_times) / 2.0
+    time_datetime = unix_to_datetime(mean_times)
 
-    if not check_variable_exists(l1_group, 'range'):
-        print("Warning: Variable 'range' does not exist in group 'L1_Data'.")
-        return
-
-    channel_index = 0
-    for attr in ['indxChannel_for_Layer_Mask', 'indxChannel_for_Cloud_Mask']:
+    # Wavelength and Channel Index
+    wavelength = "Unknown"
+    channel_idx = 0
+    for attr in ['indxChannel_for_Raw_Lidar_Data_L1', 'indxChannel_for_Layer_Mask', 'indxChannel_for_Cloud_Mask']:
         if hasattr(l1_group, attr):
             try:
-                channel_index = int(getattr(l1_group, attr))
+                channel_idx = int(getattr(l1_group, attr))
                 break
             except (ValueError, TypeError):
                 pass
+
+    if 'Wavelengths' in dataset.variables:
+        w_var = dataset.variables['Wavelengths'][:]
+        if channel_idx < len(w_var):
+            wavelength = str(w_var[channel_idx])
+    elif 'Wavelengths' in l1_group.variables:
+        w_var = l1_group.variables['Wavelengths'][:]
+        if channel_idx < len(w_var):
+            wavelength = str(w_var[channel_idx])
+
+    if isinstance(wavelength, bytes) or hasattr(wavelength, 'decode'):
+        wavelength = wavelength.decode('utf-8')
+
+    # Slice at channel_idx
+    # dimensions are usually (time_avg_L1, channels, range)
+    if raw_data.ndim == 3:
+        sliced_data = raw_data[:, channel_idx, :]
     else:
-        print("Warning: Neither 'indxChannel_for_Layer_Mask' nor 'indxChannel_for_Cloud_Mask' found in L1_Data. Using 0.")
+        sliced_data = raw_data
 
-    data = l1_group.variables['Raw_Lidar_Data_L1'][:]
-    unix_time = l1_group.variables['Start_Time_AVG_L1'][:]
-    range_data = l1_group.variables['range'][:]
-
-    time_dim, chan_dim, range_dim = data.shape
-
-    if channel_index < 0 or channel_index >= chan_dim:
-        print(f"Warning: Channel index {channel_index} is out of bounds [0, {chan_dim - 1}]. Using 0.")
-        channel_index = 0
-
-    # Get wavelength string from root-level Wavelengths variable
-    wavelength_str = f"Channel {channel_index}"
-    if check_variable_exists(dataset, 'Wavelengths'):
-        wavelengths = dataset.variables['Wavelengths'][:]
-        if channel_index < len(wavelengths):
-            wavelength = wavelengths[channel_index]
-            if isinstance(wavelength, bytes):
-                wavelength = wavelength.decode('utf-8')
-            wavelength_str = f"{wavelength} nm"
-
-    signal_map = np.asarray(data[:, channel_index, :], dtype=float)
+    # Range-correct the raw L1 signal (multiply by range squared)
     range_sq = np.square(np.asarray(range_data, dtype=float))
-    signal_map = signal_map * range_sq[np.newaxis, :]
+    sliced_data = np.asarray(sliced_data, dtype=float) * range_sq[np.newaxis, :]
 
-    time_datetime = unix_to_datetime(unix_time)
+    # Create figure
+    fig, ax = plt.subplots(figsize=(10, 6))
 
-    fig, ax = plt.subplots(figsize=(12, 6))
-
+    # Robust scaling for colormap limits (between 5th and 95th percentile)
     mask_range = (range_data >= 0) & (range_data <= 20000)
-    data_subset = signal_map[:, mask_range]
+    data_subset = sliced_data[:, mask_range]
+    
+    # Convert MaskedArray to filled array with NaNs to avoid UserWarning and incorrect scaling
+    data_to_scale = np.asanyarray(data_subset)
+    if hasattr(data_to_scale, 'filled'):
+        data_to_scale = data_to_scale.filled(np.nan)
+        
+    v_min = np.nanpercentile(data_to_scale, 5) if data_to_scale.size > 0 else None
+    v_max = np.nanpercentile(data_to_scale, 95) if data_to_scale.size > 0 else None
 
-    if data_subset.size > 0:
-        data_to_scale = np.asanyarray(data_subset)
-        if hasattr(data_to_scale, 'filled'):
-            data_to_scale = data_to_scale.filled(np.nan)
+    im = ax.pcolormesh(time_datetime, range_data, sliced_data.T, cmap='jet', vmin=v_min, vmax=v_max, shading='auto')
 
-        v_min = np.nanpercentile(data_to_scale, 5)
-        v_max = np.nanpercentile(data_to_scale, 95)
-    else:
-        v_min, v_max = None, None
+    if len(time_datetime) <= 1:
+        ax.text(0.5, 0.5, "No colormap is produce since there is only one profile to plot.", 
+                transform=ax.transAxes, fontsize=12, color='red', alpha=0.8, ha='center', va='center', fontweight='bold')
 
-    im = ax.pcolormesh(
-        time_datetime, range_data, signal_map.T,
-        cmap='jet', shading='auto', vmin=v_min, vmax=v_max,
-    )
+    # Labels and Limits
+    ax.set_xlabel('Time (UTC)', fontsize=11, fontweight='bold')
+    ax.set_ylabel('Range [m]', fontsize=11, fontweight='bold')
+    ax.set_ylim(0, min(20000, np.max(range_data)))
 
-    ax.xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m-%d\n%H:%M:%S'))
+    # Title with two rows
+    t_start_str = format_utc_time(start_times[0])
+    t_stop_str = format_utc_time(stop_times[-1])
+    title = f"Range Corrected Lidar Signals (L1) @ {wavelength} nm\nStart time: {t_start_str} - Stop time: {t_stop_str} UTC"
+    ax.set_title(title, fontsize=12, fontweight='bold')
+
+    # Format Date/Time on X axis
+    ax.xaxis.set_major_formatter(mdates.DateFormatter('%H:%M:%S'))
     ax.xaxis.set_major_locator(mdates.AutoDateLocator())
-    plt.setp(ax.xaxis.get_majorticklabels(), rotation=45, ha='right')
+    plt.setp(ax.xaxis.get_majorticklabels(), rotation=30, ha='right')
 
-    ax.set_xlabel('Time (UTC)', fontsize=12, fontweight='bold')
-    ax.set_ylabel('Range (m)', fontsize=12, fontweight='bold')
-
-    start_time_str = time_datetime[0].strftime('%Y-%m-%d %H:%M:%S UTC')
-    ax.set_title(
-        f'Range Corrected Lidar Signal (L1) - Start Time: {start_time_str}, {wavelength_str}',
-        fontsize=14, fontweight='bold',
-    )
-
-    ax.set_ylim(0, 20000)
-    plt.colorbar(im, ax=ax, label='Range Corrected Lidar Signal')
-    ax.grid(True, alpha=0.3, linestyle='--')
+    ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
+    plt.colorbar(im, ax=ax, label='Raw Lidar Signal')
 
     plt.tight_layout()
-
-    if output_dir is None:
-        output_path = Path('Range_Corrected_Lidar_Signal_L1_ColorMap.png')
-    else:
-        output_path = Path(output_dir) / 'Range_Corrected_Lidar_Signal_L1_ColorMap.png'
-
-    plt.savefig(output_path, dpi=300, bbox_inches='tight')
-    print(f"Plot saved successfully: {output_path.absolute()}")
+    
+    # Save Plot
+    date_prefix = get_file_date_prefix(start_times[0])
+    out_file = Path(output_dir) / f"{date_prefix}_Range_Corrected_Lidar_Signal_L1.png"
+    plt.savefig(out_file, dpi=300, bbox_inches='tight')
+    print(f"Saved Raw Lidar Data L1 plot: {out_file}")
     plt.close(fig)
 
 
-def find_aerosol_extinction_variables(group):
-    """
-    Find all Aerosol_Extinction_<X>nm variables in a group.
-    
-    Args:
-        group: NetCDF4 Group object
-        
-    Returns:
-        list: List of variable names matching the pattern
-    """
-    aerosol_vars = []
-    for var_name in group.variables.keys():
-        if var_name.startswith('Aerosol_Extinction_') and var_name.endswith('nm'):
-            aerosol_vars.append(var_name)
-    return aerosol_vars
-
-
-def plot_aerosol_extinction(dataset, time_index=0, output_dir=None):
-    """
-    Plot the Aerosol_Extinction_<X>nm variables from the L2_Data group (Data level 2 plots).
-    """
+def plot_range_corrected_lidar_signal_l2(dataset, output_dir):
+    """Plot Range Corrected Lidar Signal L2 (L2 colormap)."""
     if not check_group_exists(dataset, 'L2_Data'):
-        print("Group 'L2_Data' does not exist in the NetCDF file.")
+        print("Group 'L2_Data' not found. Skipping Range Corrected Lidar Signal L2 plot.")
         return
 
     l2_group = dataset.groups['L2_Data']
-    aerosol_vars = find_aerosol_extinction_variables(l2_group)
+    
+    required_vars = ['Range_Corrected_Lidar_Signal_L2', 'Start_Time_AVG_L2', 'Stop_Time_AVG_L2', 'range']
+    for v in required_vars:
+        if not check_variable_exists(l2_group, v):
+            print(f"Required variable '{v}' not found in L2_Data. Skipping L2 signal plot.")
+            return
 
-    if not aerosol_vars:
-        print("Warning: No Aerosol_Extinction_<X>nm variables found in group 'L2_Data'.")
-        return
-
-    print(f"Found Aerosol_Extinction variables: {aerosol_vars}")
-
-    if not check_variable_exists(l2_group, 'range'):
-        print("Warning: Variable 'range' does not exist in group 'L2_Data'.")
-        return
-
+    signal_data = l2_group.variables['Range_Corrected_Lidar_Signal_L2'][:]
+    start_times = l2_group.variables['Start_Time_AVG_L2'][:]
+    stop_times = l2_group.variables['Stop_Time_AVG_L2'][:]
     range_data = l2_group.variables['range'][:]
-    selected_wavelength, selected_channel = get_l2_selected_wavelength(dataset, l2_group)
-    wavelength_str = f"Channel {selected_channel}"
-    if selected_wavelength is not None:
-        wavelength_str = f"{selected_wavelength} nm"
 
-    for var_name in aerosol_vars:
-        var = l2_group.variables[var_name]
-        if len(var.shape) != 3:
-            print(f"Warning: Variable '{var_name}' does not have 3 dimensions. Skipping.")
-            continue
+    # Calculate x-axis mean time and convert to UTC
+    mean_times = (start_times + stop_times) / 2.0
+    time_datetime = unix_to_datetime(mean_times)
 
-        data = var[:]
-        time_dim, lrs_dim, range_dim = data.shape
+    # Wavelength and Channel Index
+    wavelength = "Unknown"
+    channel_idx = 0
+    if hasattr(l2_group, 'indxChannel_for_Fernald_inv'):
+        try:
+            channel_idx = int(getattr(l2_group, 'indxChannel_for_Fernald_inv'))
+        except (ValueError, TypeError):
+            pass
 
-        if time_index < 0 or time_index >= time_dim:
-            print(f"Warning: Time index {time_index} is out of bounds [0, {time_dim-1}]. Using index 0.")
-            time_index = 0
+    if 'Wavelengths' in dataset.variables:
+        w_var = dataset.variables['Wavelengths'][:]
+        if channel_idx < len(w_var):
+            wavelength = str(w_var[channel_idx])
+    elif 'Wavelengths' in l2_group.variables:
+        w_var = l2_group.variables['Wavelengths'][:]
+        if channel_idx < len(w_var):
+            wavelength = str(w_var[channel_idx])
 
-        middle_lrs_index = lrs_dim // 2
-        extinction_profile = data[time_index, middle_lrs_index, :]
+    if isinstance(wavelength, bytes) or hasattr(wavelength, 'decode'):
+        wavelength = wavelength.decode('utf-8')
 
-        lrs_value = None
-        if check_variable_exists(l2_group, 'LRs'):
-            lrs_values = l2_group.variables['LRs'][:]
-            if middle_lrs_index < len(lrs_values):
-                lrs_value = lrs_values[middle_lrs_index]
-
-        fig, ax = plt.subplots(figsize=(10, 8))
-        plot_color = wavelength_color(selected_wavelength)
-        ax.plot(extinction_profile, range_data, linewidth=1.5, color=plot_color, alpha=0.8)
-
-        human_time = f"Index {time_index}"
-        if check_variable_exists(l2_group, 'Start_Time_AVG_L2'):
-            unix_times = l2_group.variables['Start_Time_AVG_L2'][:]
-            if time_index < len(unix_times):
-                dt = unix_to_datetime(unix_times[time_index])
-                human_time = dt.strftime('%Y-%m-%d %H:%M:%S UTC')
-
-        units = getattr(var, 'units', '')
-        x_label = f'Aerosol Extinction {wavelength_str}'
-        if units:
-            x_label += f' ({units})'
-
-        ax.set_xlabel(x_label, fontsize=12, fontweight='bold')
-        ax.set_ylabel('Range (m)', fontsize=12, fontweight='bold')
-
-        title = f'Aerosol Extinction Profile - {wavelength_str}'
-        if lrs_value is not None:
-            title += f'\nTime: {human_time}, LR: {lrs_value:.1f} sr'
-        else:
-            title += f'\nTime: {human_time}, LRs Index: {middle_lrs_index}'
-        ax.set_title(title, fontsize=14, fontweight='bold')
-
-        mask = (range_data >= 0) & (range_data <= 20000)
-        profile_subset = extinction_profile[mask]
-        if len(profile_subset) > 0:
-            data_to_scale = np.asanyarray(profile_subset)
-            if hasattr(data_to_scale, 'filled'):
-                data_to_scale = data_to_scale.filled(np.nan)
-
-            v_min = np.nanpercentile(data_to_scale, 1)
-            v_max = np.nanpercentile(data_to_scale, 99)
-            padding = (v_max - v_min) * 0.1 if v_max > v_min else 0.1
-            ax.set_xlim(v_min - padding, v_max + padding)
-
-        ax.set_ylim(0, 20000)
-        ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.7)
-        ax.minorticks_on()
-
-        plt.tight_layout()
-        if output_dir is None:
-            output_path = Path(f'{var_name}.png')
-        else:
-            output_path = Path(output_dir) / f'{var_name}.png'
-
-        plt.savefig(output_path, dpi=300, bbox_inches='tight')
-        print(f"Plot saved successfully: {output_path.absolute()}")
-        plt.close(fig)
-
-
-def find_Aerosol_Backscatter_variables(group):
-    """
-    Find all Aerosol_Backscatter_<X>nm variables in a group.
-    
-    Args:
-        group: NetCDF4 Group object
-        
-    Returns:
-        list: List of variable names matching the pattern
-    """
-    aerosol_vars = []
-    for var_name in group.variables.keys():
-        if var_name.startswith('Aerosol_Backscatter_') and var_name.endswith('nm'):
-            aerosol_vars.append(var_name)
-    return aerosol_vars
-
-
-def plot_Aerosol_Backscatter(dataset, time_index=0, output_dir=None):
-    """
-    Plot the Aerosol_Backscatter_<X>nm variables from the L2_Data group.
-    """
-    if not check_group_exists(dataset, 'L2_Data'):
-        return
-
-    l2_group = dataset.groups['L2_Data']
-    aerosol_vars = find_Aerosol_Backscatter_variables(l2_group)
-
-    if not aerosol_vars:
-        print("Note: No Aerosol_Backscatter_<X>nm variables found in group 'L2_Data'.")
-        return
-
-    print(f"Found Aerosol_Backscatter variables: {aerosol_vars}")
-
-    if not check_variable_exists(l2_group, 'range'):
-        return
-
-    range_data = l2_group.variables['range'][:]
-    selected_wavelength, selected_channel = get_l2_selected_wavelength(dataset, l2_group)
-    wavelength_str = f"Channel {selected_channel}"
-    if selected_wavelength is not None:
-        wavelength_str = f"{selected_wavelength} nm"
-
-    for var_name in aerosol_vars:
-        var = l2_group.variables[var_name]
-        if len(var.shape) != 3:
-            continue
-
-        data = var[:]
-        time_dim, lrs_dim, range_dim = data.shape
-
-        if time_index < 0 or time_index >= time_dim:
-            time_index = 0
-
-        middle_lrs_index = lrs_dim // 2
-        backscattering_profile = data[time_index, middle_lrs_index, :]
-
-        lrs_value = None
-        if check_variable_exists(l2_group, 'LRs'):
-            lrs_values = l2_group.variables['LRs'][:]
-            if middle_lrs_index < len(lrs_values):
-                lrs_value = lrs_values[middle_lrs_index]
-
-        fig, ax = plt.subplots(figsize=(10, 8))
-        plot_color = wavelength_color(selected_wavelength)
-        ax.plot(backscattering_profile, range_data, linewidth=1.5, color=plot_color, alpha=0.8)
-
-        human_time = f"Index {time_index}"
-        if check_variable_exists(l2_group, 'Start_Time_AVG_L2'):
-            unix_times = l2_group.variables['Start_Time_AVG_L2'][:]
-            if time_index < len(unix_times):
-                dt = unix_to_datetime(unix_times[time_index])
-                human_time = dt.strftime('%Y-%m-%d %H:%M:%S UTC')
-
-        units = getattr(var, 'units', '')
-        x_label = f'Aerosol Backscatter {wavelength_str}'
-        if units:
-            x_label += f' ({units})'
-        ax.set_xlabel(x_label, fontsize=12, fontweight='bold')
-        ax.set_ylabel('Range (m)', fontsize=12, fontweight='bold')
-
-        title = f'Aerosol Backscatter Profile - {wavelength_str}'
-        if lrs_value is not None:
-            title += f'\nTime: {human_time}, LR: {lrs_value:.1f} sr'
-        else:
-            title += f'\nTime: {human_time}, LRs Index: {middle_lrs_index}'
-        ax.set_title(title, fontsize=14, fontweight='bold')
-
-        ax.set_ylim(0, 20000)
-        mask = (range_data >= 0) & (range_data <= 20000)
-        profile_subset = backscattering_profile[mask]
-        if len(profile_subset) > 0:
-            data_to_scale = np.asanyarray(profile_subset)
-            if hasattr(data_to_scale, 'filled'):
-                data_to_scale = data_to_scale.filled(np.nan)
-
-            v_min = np.nanpercentile(data_to_scale, 1)
-            v_max = np.nanpercentile(data_to_scale, 99)
-            padding = (v_max - v_min) * 0.1 if v_max > v_min else 0.1
-            ax.set_xlim(v_min - padding, v_max + padding)
-
-        ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.7)
-        ax.minorticks_on()
-
-        plt.tight_layout()
-
-        if output_dir is None:
-            output_path = Path(f'{var_name}.png')
-        else:
-            output_path = Path(output_dir) / f'{var_name}.png'
-
-        plt.savefig(output_path, dpi=300, bbox_inches='tight')
-        print(f"Plot saved successfully: {output_path.absolute()}")
-        plt.close(fig)
-
-
-def plot_Aerosol_Backscatter_colormap(dataset, output_dir=None):
-    """
-    Plot the Aerosol_Backscatter_<X>nm variables from the L2_Data group as a ColorMap (Data level 2 plots).
-    Follows the instruction of the variable "Cloud_Mask" in the group "L1_Data".
-    
-    Args:
-        dataset: NetCDF4 Dataset object
-        output_dir: Directory to save the plot
-    """
-    # Check if L2_Data group exists
-    if not check_group_exists(dataset, 'L2_Data'):
-        return
-    
-    l2_group = dataset.groups['L2_Data']
-    
-    # Find all Aerosol_Backscatter variables
-    aerosol_vars = find_Aerosol_Backscatter_variables(l2_group)
-    
-    if not aerosol_vars:
-        return
-    
-    # Check if necessary variables exist
-    if not check_variable_exists(l2_group, 'Start_Time_AVG_L2') or \
-       not check_variable_exists(l2_group, 'range'):
-        return
-    
-    # Read common data
-    unix_time = l2_group.variables['Start_Time_AVG_L2'][:]
-    range_data = l2_group.variables['range'][:]
-    time_datetime = unix_to_datetime(unix_time)
-    
-    # Get the selected wavelength
-    selected_wavelength, selected_channel = get_l2_selected_wavelength(dataset, l2_group)
-    wavelength_str = f"Channel {selected_channel}"
-    if selected_wavelength is not None:
-        wavelength_str = f"{selected_wavelength} nm"
-    
-    # Get LRs if available
-    lrs_values = None
-    if check_variable_exists(l2_group, 'LRs'):
-        lrs_values = l2_group.variables['LRs'][:]
-        
-    for var_name in aerosol_vars:
-        var = l2_group.variables[var_name]
-        if len(var.shape) != 3:
-            continue
-            
-        data = var[:]
-        time_dim, lrs_dim, range_dim = data.shape
-        
-        # Take the middle LRs index as requested (consistent with 1D plot)
-        middle_lrs_index = lrs_dim // 2
-        lrs_val = "Unknown"
-        if lrs_values is not None and middle_lrs_index < len(lrs_values):
-            lrs_val = f"{lrs_values[middle_lrs_index]:.1f} sr"
-        
-        # Extract the slice (time, range)
-        signal_map = data[:, middle_lrs_index, :]
-        
-        # Create the plot
-        fig, ax = plt.subplots(figsize=(12, 6))
-        
-        # Robust scaling
-        mask_range = (range_data >= 0) & (range_data <= 20000)
-        data_subset = signal_map[:, mask_range]
-        if data_subset.size > 0:
-            data_to_scale = np.asanyarray(data_subset)
-            if hasattr(data_to_scale, 'filled'):
-                data_to_scale = data_to_scale.filled(np.nan)
-            v_min = np.nanpercentile(data_to_scale, 5)
-            v_max = np.nanpercentile(data_to_scale, 95)
-        else:
-            v_min, v_max = None, None
-
-        im = ax.pcolormesh(time_datetime, range_data, signal_map.T, 
-                           cmap='jet', shading='auto', vmin=v_min, vmax=v_max)
-        
-        # Format axes
-        ax.xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m-%d\n%H:%M:%S'))
-        ax.xaxis.set_major_locator(mdates.AutoDateLocator())
-        plt.setp(ax.xaxis.get_majorticklabels(), rotation=45, ha='right')
-        
-        ax.set_xlabel('Time (UTC)', fontsize=12, fontweight='bold')
-        ax.set_ylabel('Range (m)', fontsize=12, fontweight='bold')
-        
-        # Set range limit
-        ax.set_ylim(0, 20000)
-        
-        start_time_str = time_datetime[0].strftime('%Y-%m-%d %H:%M:%S UTC')
-        ax.set_title(f'{var_name.replace("_", " ")} (L2)\nStart Time: {start_time_str}, Wavelength: {wavelength_str}, LR: {lrs_val}', 
-                     fontsize=14, fontweight='bold')
-        
-        # Colorbar
-        plt.colorbar(im, ax=ax, label='Backscattering Coefficient')
-        
-        ax.grid(True, alpha=0.3, linestyle='--')
-        plt.tight_layout()
-        
-        # Save plot: Aerosol_Backscatter_<X>nm_ColorMap.png
-        output_filename = f"{var_name}_ColorMap.png"
-        if output_dir is None:
-            output_path = Path(output_filename)
-        else:
-            output_path = Path(output_dir) / output_filename
-            
-        plt.savefig(output_path, dpi=300, bbox_inches='tight')
-        print(f"Plot saved successfully: {output_path.absolute()}")
-        plt.close(fig)
-
-
-def plot_aerosol_extinction_colormap(dataset, output_dir=None):
-    """
-    Plot the Aerosol_Extinction_<X>nm variables from the L2_Data group as a ColorMap.
-    """
-    if not check_group_exists(dataset, 'L2_Data'):
-        print("Warning: Group 'L2_Data' does not exist in the NetCDF file for Extinction ColorMap.")
-        return
-
-    l2_group = dataset.groups['L2_Data']
-    aerosol_vars = find_aerosol_extinction_variables(l2_group)
-    if not aerosol_vars:
-        print("Note: No Aerosol_Extinction_<X>nm variables found in group 'L2_Data'.")
-        return
-
-    if not check_variable_exists(l2_group, 'Start_Time_AVG_L2') or not check_variable_exists(l2_group, 'range'):
-        print("Warning: Missing required variables for Extinction ColorMap.")
-        return
-
-    unix_time = l2_group.variables['Start_Time_AVG_L2'][:]
-    range_data = l2_group.variables['range'][:]
-    time_datetime = unix_to_datetime(unix_time)
-    selected_wavelength, selected_channel = get_l2_selected_wavelength(dataset, l2_group)
-    wavelength_str = f"Channel {selected_channel}"
-    if selected_wavelength is not None:
-        wavelength_str = f"{selected_wavelength} nm"
-
-    lrs_values = None
-    if check_variable_exists(l2_group, 'LRs'):
-        lrs_values = l2_group.variables['LRs'][:]
-
-    for var_name in aerosol_vars:
-        var = l2_group.variables[var_name]
-        if len(var.shape) != 3:
-            continue
-
-        data = var[:]
-        time_dim, lrs_dim, range_dim = data.shape
-        middle_lrs_index = lrs_dim // 2
-        lrs_val = 'Unknown'
-        if lrs_values is not None and middle_lrs_index < len(lrs_values):
-            lrs_val = f'{lrs_values[middle_lrs_index]:.1f} sr'
-
-        signal_map = data[:, middle_lrs_index, :]
-
-        fig, ax = plt.subplots(figsize=(12, 6))
-        mask_range = (range_data >= 0) & (range_data <= 20000)
-        data_subset = signal_map[:, mask_range]
-        if data_subset.size > 0:
-            data_to_scale = np.asanyarray(data_subset)
-            if hasattr(data_to_scale, 'filled'):
-                data_to_scale = data_to_scale.filled(np.nan)
-            v_min = np.nanpercentile(data_to_scale, 5)
-            v_max = np.nanpercentile(data_to_scale, 95)
-        else:
-            v_min, v_max = None, None
-
-        im = ax.pcolormesh(time_datetime, range_data, signal_map.T,
-                           cmap='jet', shading='auto', vmin=v_min, vmax=v_max)
-
-        ax.xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m-%d\n%H:%M:%S'))
-        ax.xaxis.set_major_locator(mdates.AutoDateLocator())
-        plt.setp(ax.xaxis.get_majorticklabels(), rotation=45, ha='right')
-
-        ax.set_xlabel('Time (UTC)', fontsize=12, fontweight='bold')
-        ax.set_ylabel('Range (m)', fontsize=12, fontweight='bold')
-
-        start_time_str = time_datetime[0].strftime('%Y-%m-%d %H:%M:%S UTC')
-        ax.set_title(
-            f'{var_name.replace("_", " ")} (L2)\nStart Time: {start_time_str}, Wavelength: {wavelength_str}, LR: {lrs_val}',
-            fontsize=14, fontweight='bold'
-        )
-
-        ax.set_ylim(0, 20000)
-        plt.colorbar(im, ax=ax, label='Extinction Coefficient')
-        ax.grid(True, alpha=0.3, linestyle='--')
-
-        plt.tight_layout()
-        output_filename = f"{var_name}_ColorMap.png"
-        if output_dir is None:
-            output_path = Path(output_filename)
-        else:
-            output_path = Path(output_dir) / output_filename
-
-        plt.savefig(output_path, dpi=300, bbox_inches='tight')
-        print(f"Plot saved successfully: {output_path.absolute()}")
-        plt.close(fig)
-
-
-def plot_range_corrected_lidar_signal(dataset, time_index=0, output_dir=None):
-    """
-    Plot the Range_Corrected_Lidar_Signal_L2 variable from the L2_Data group.
-    """
-    # Check if L2_Data group exists
-    if not check_group_exists(dataset, 'L2_Data'):
-        print("Group 'L2_Data' does not exist in the NetCDF file.")
-        return
-    
-    l2_group = dataset.groups['L2_Data']
-    
-    # Check if variable exists
-    if not check_variable_exists(l2_group, 'Range_Corrected_Lidar_Signal_L2'):
-        print("Variable 'Range_Corrected_Lidar_Signal_L2' does not exist.")
-        return
-    
-    # Check if range variable exists
-    if not check_variable_exists(l2_group, 'range'):
-        print("Variable 'range' does not exist.")
-        return
-    
-    # Get channel index from group attribute
-    try:
-        channel_index = getattr(l2_group, 'indxChannel_for_Fernald_inv')
-    except AttributeError:
-        print("Warning: Attribute 'indxChannel_for_Fernald_inv' not found in L2_Data. Using 0.")
-        channel_index = 0
-    
-    # Read the data
-    var = l2_group.variables['Range_Corrected_Lidar_Signal_L2']
-    data = var[:]
-    range_data = l2_group.variables['range'][:]
-    
-    # Check dimensions (time, channels, range)
-    time_dim, chan_dim, range_dim = data.shape
-    
-    # Validate indices
-    if time_index < 0 or time_index >= time_dim:
-        print(f"Warning: Time index {time_index} is out of bounds [0, {time_dim-1}]. Using 0.")
-        time_index = 0
-        
-    if channel_index < 0 or channel_index >= chan_dim:
-        print(f"Warning: Channel index {channel_index} is out of bounds [0, {chan_dim-1}]. Using 0.")
-        channel_index = 0
-        
-    # Extract the slice: [time_index, channel_index, :]
-    signal_profile = data[time_index, channel_index, :]
-    
-    # Get human-readable time
-    human_time = f"Index {time_index}"
-    if check_variable_exists(l2_group, 'Start_Time_AVG_L2'):
-        unix_times = l2_group.variables['Start_Time_AVG_L2'][:]
-        if time_index < len(unix_times):
-            dt = unix_to_datetime(unix_times[time_index])
-            human_time = dt.strftime('%Y-%m-%d %H:%M:%S UTC')
-
-    # Try to get wavelength for the selected channel from root-level Wavelengths
-    selected_wavelength = None
-    wavelength_str = f"Channel {channel_index}"
-    if check_variable_exists(dataset, 'Wavelengths'):
-        wavelengths = dataset.variables['Wavelengths'][:]
-        if channel_index < len(wavelengths):
-            selected_wavelength = wavelengths[channel_index]
-            wavelength_str = f"{selected_wavelength} nm"
-        else:
-            wavelength_str = f"Channel {channel_index}"
-    
-    # Create the plot
-    fig, ax = plt.subplots(figsize=(10, 8))
-    
-    plot_color = wavelength_color(selected_wavelength)
-    ax.plot(signal_profile, range_data, linewidth=1.5, color=plot_color, alpha=0.8)
-    
-    # Labels and title
-    ax.set_ylabel('Range (m)', fontsize=12, fontweight='bold')
-    ax.set_xlabel('Range Corrected Lidar Signal', fontsize=12, fontweight='bold')
-    
-    title = f'Range Corrected Lidar Signal (L2)'
-    title += f'\nTime: {human_time}, Wavelength: {wavelength_str}'
-    ax.set_title(title, fontsize=14, fontweight='bold')
-    
-    # Adjust scale to show data better
-    mask = (range_data >= 0) & (range_data <= 20000)
-    profile_subset = signal_profile[mask]
-    
-    if len(profile_subset) > 0:
-        # Convert MaskedArray to filled array with NaNs to avoid UserWarning
-        data_to_scale = np.asanyarray(profile_subset)
-        if hasattr(data_to_scale, 'filled'):
-            data_to_scale = data_to_scale.filled(np.nan)
-            
-        v_min = np.nanpercentile(data_to_scale, 1)
-        v_max = np.nanpercentile(data_to_scale, 99)
-        padding = (v_max - v_min) * 0.1 if v_max > v_min else 0.1
-        ax.set_xlim(v_min - padding, v_max + padding)
-    
-    # Limit range to 20000 meters on Y-axis
-    ax.set_ylim(0, 20000)
-    
-    # Draw the grid lines of the plot (as requested in prompt.md)
-    ax.grid(True, which='major', linestyle='-', linewidth='0.5', color='gray', alpha=0.5)
-    ax.grid(True, which='minor', linestyle=':', linewidth='0.25', color='gray', alpha=0.3)
-    ax.minorticks_on()
-    
-    # Tight layout to prevent label cutoff
-    plt.tight_layout()
-    
-    # Save the plot
-    if output_dir is None:
-        output_path = Path('Range_Corrected_Lidar_Signal_L2.png')
+    # Slice at channel_idx
+    if signal_data.ndim == 3:
+        sliced_data = signal_data[:, channel_idx, :]
     else:
-        output_path = Path(output_dir) / 'Range_Corrected_Lidar_Signal_L2.png'
-    
-    plt.savefig(output_path, dpi=300, bbox_inches='tight')
-    print(f"Plot saved successfully: {output_path.absolute()}")
-    
-    # Close the figure to free memory
-    plt.close(fig)
+        sliced_data = signal_data
 
+    # Create figure
+    fig, ax = plt.subplots(figsize=(10, 6))
 
-def plot_range_corrected_lidar_signal_colormap(dataset, output_dir=None):
-    """
-    Plot the Range_Corrected_Lidar_Signal_L2 variable from the L2_Data group as a ColorMap.
-    """
-    # Check if L2_Data group exists
-    if not check_group_exists(dataset, 'L2_Data'):
-        print("Warning: Group 'L2_Data' does not exist in the NetCDF file for ColorMap.")
-        return
-    
-    l2_group = dataset.groups['L2_Data']
-    
-    # Check if variable exists
-    if not check_variable_exists(l2_group, 'Range_Corrected_Lidar_Signal_L2'):
-        print("Warning: Variable 'Range_Corrected_Lidar_Signal_L2' does not exist in group 'L2_Data' for ColorMap.")
-        return
-    
-    # Check if Start_Time_AVG_L2 exists
-    if not check_variable_exists(l2_group, 'Start_Time_AVG_L2'):
-        print("Warning: Variable 'Start_Time_AVG_L2' does not exist in group 'L2_Data' for ColorMap.")
-        return
-        
-    # Check if range variable exists
-    if not check_variable_exists(l2_group, 'range'):
-        print("Warning: Variable 'range' does not exist in group 'L2_Data' for ColorMap.")
-        return
-    
-    # Get channel index from group attribute
-    try:
-        channel_index = getattr(l2_group, 'indxChannel_for_Fernald_inv')
-    except AttributeError:
-        print("Warning: Attribute 'indxChannel_for_Fernald_inv' not found in L2_Data for ColorMap. Using 0.")
-        channel_index = 0
-    
-    # Read the data
-    var = l2_group.variables['Range_Corrected_Lidar_Signal_L2']
-    data = var[:]
-    unix_time = l2_group.variables['Start_Time_AVG_L2'][:]
-    range_data = l2_group.variables['range'][:]
-    
-    # Check dimensions (time, channels, range)
-    time_dim, chan_dim, range_dim = data.shape
-    
-    if channel_index < 0 or channel_index >= chan_dim:
-        print(f"Warning: Channel index {channel_index} is out of bounds for ColorMap. Using 0.")
-        channel_index = 0
-        
-    # Extract the slice for the selected channel: (time, range)
-    signal_map = data[:, channel_index, :]
-    
-    # Get wavelength string from root-level Wavelengths variable
-    wavelength_str = f"Channel {channel_index}"
-    if check_variable_exists(dataset, 'Wavelengths'):
-        wavelengths = dataset.variables['Wavelengths'][:]
-        if channel_index < len(wavelengths):
-            wavelength = wavelengths[channel_index]
-            wavelength_str = f"{wavelength} nm"
-
-    # Convert Unix time to datetime
-    time_datetime = unix_to_datetime(unix_time)
-    
-    # Create the plot
-    fig, ax = plt.subplots(figsize=(12, 6))
-    
-    # Find scaling values (robust scaling to show data better)
-    # Mask range up to 20000m for scaling calculation
+    # Robust scaling for colormap limits (between 5th and 95th percentile)
     mask_range = (range_data >= 0) & (range_data <= 20000)
-    data_subset = signal_map[:, mask_range]
+    data_subset = sliced_data[:, mask_range]
     
-    if data_subset.size > 0:
-        # Convert MaskedArray to filled array with NaNs to avoid UserWarning
-        data_to_scale = np.asanyarray(data_subset)
-        if hasattr(data_to_scale, 'filled'):
-            data_to_scale = data_to_scale.filled(np.nan)
-            
-        v_min = np.nanpercentile(data_to_scale, 5)
-        v_max = np.nanpercentile(data_to_scale, 95)
-    else:
-        v_min, v_max = None, None
+    # Convert MaskedArray to filled array with NaNs to avoid UserWarning and incorrect scaling
+    data_to_scale = np.asanyarray(data_subset)
+    if hasattr(data_to_scale, 'filled'):
+        data_to_scale = data_to_scale.filled(np.nan)
+        
+    v_min = np.nanpercentile(data_to_scale, 5) if data_to_scale.size > 0 else None
+    v_max = np.nanpercentile(data_to_scale, 95) if data_to_scale.size > 0 else None
 
-    # Plot using pcolormesh
-    im = ax.pcolormesh(time_datetime, range_data, signal_map.T, 
-                       cmap='jet', shading='auto', vmin=v_min, vmax=v_max)
-    
-    # Format x-axis to show dates nicely
-    ax.xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m-%d\n%H:%M:%S'))
+    im = ax.pcolormesh(time_datetime, range_data, sliced_data.T, cmap='jet', vmin=v_min, vmax=v_max, shading='auto')
+
+    if len(time_datetime) <= 1:
+        ax.text(0.5, 0.5, "No colormap is produce since there is only one profile to plot.", 
+                transform=ax.transAxes, fontsize=12, color='red', alpha=0.8, ha='center', va='center', fontweight='bold')
+
+    # Labels and Limits
+    ax.set_xlabel('Time (UTC)', fontsize=11, fontweight='bold')
+    ax.set_ylabel('Range [m]', fontsize=11, fontweight='bold')
+    ax.set_ylim(0, min(20000, np.max(range_data)))
+
+    # Title with two rows
+    t_start_str = format_utc_time(start_times[0])
+    t_stop_str = format_utc_time(stop_times[-1])
+    title = f"Range Corrected Lidar Signal (L2) @ {wavelength} nm\nStart time: {t_start_str} - Stop time: {t_stop_str} UTC"
+    ax.set_title(title, fontsize=12, fontweight='bold')
+
+    # Format Date/Time on X axis
+    ax.xaxis.set_major_formatter(mdates.DateFormatter('%H:%M:%S'))
     ax.xaxis.set_major_locator(mdates.AutoDateLocator())
-    plt.setp(ax.xaxis.get_majorticklabels(), rotation=45, ha='right')
-    
-    # Labels and title
-    ax.set_xlabel('Time (UTC)', fontsize=12, fontweight='bold')
-    ax.set_ylabel('Range (m)', fontsize=12, fontweight='bold')
-    
-    # Start time for title
-    start_time_str = time_datetime[0].strftime('%Y-%m-%d %H:%M:%S UTC')
-    ax.set_title(
-        f'Range Corrected Lidar Signal (L2) - Start Time: {start_time_str}, {wavelength_str}',
-        fontsize=14, fontweight='bold'
-    )
-    
-    # Limit range to 20000 meters
-    ax.set_ylim(0, 20000)
-    
-    # Add colorbar
+    plt.setp(ax.xaxis.get_majorticklabels(), rotation=30, ha='right')
+
+    ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
     plt.colorbar(im, ax=ax, label='Range Corrected Lidar Signal')
-    
-    # Grid for better readability
-    ax.grid(True, alpha=0.3, linestyle='--')
-    
-    # Tight layout
+
     plt.tight_layout()
     
-    # Save the plot
-    if output_dir is None:
-        output_path = Path('Range_Corrected_Lidar_Signal_L2_ColorMap.png')
-    else:
-        output_path = Path(output_dir) / 'Range_Corrected_Lidar_Signal_L2_ColorMap.png'
-    
-    plt.savefig(output_path, dpi=300, bbox_inches='tight')
-    print(f"Plot saved successfully: {output_path.absolute()}")
-    
-    # Close the figure
+    # Save Plot
+    date_prefix = get_file_date_prefix(start_times[0])
+    out_file = Path(output_dir) / f"{date_prefix}_Range_Corrected_Lidar_Signal_L2.png"
+    plt.savefig(out_file, dpi=300, bbox_inches='tight')
+    print(f"Saved L2 Range Corrected Lidar Signal plot: {out_file}")
     plt.close(fig)
 
 
-def plot_aeronet_data(dataset, output_dir=None):
-    """
-    Plot the AERONET_AOD_<X>nm_at_LidarTime variables from the AERONET_Data sub-group in L2_Data.
-    """
+def plot_angstrom_exponent(dataset, output_dir):
+    """Plot Angstrom Exponent vs Range."""
+    if not check_group_exists(dataset, 'L2_Data'):
+        print("Group 'L2_Data' not found. Skipping Angstrom Exponent plot.")
+        return
+
+    l2_group = dataset.groups['L2_Data']
+    
+    required_vars = ['AngstromExp_355nm_532nm', 'Start_Time_AVG_L2', 'Stop_Time_AVG_L2', 'range']
+    for v in required_vars:
+        if not check_variable_exists(l2_group, v):
+            print(f"Required variable '{v}' not found in L2_Data. Skipping Angstrom Exponent plot.")
+            return
+
+    angstrom_data = l2_group.variables['AngstromExp_355nm_532nm'][:]
+    start_times = l2_group.variables['Start_Time_AVG_L2'][:]
+    stop_times = l2_group.variables['Stop_Time_AVG_L2'][:]
+    range_data = l2_group.variables['range'][:]
+
+    fig, ax = plt.subplots(figsize=(8, 10))
+
+    # Plot only the middle profile
+    num_profiles = angstrom_data.shape[0]
+    mid_profile_idx = num_profiles // 2
+    profile_data = angstrom_data[mid_profile_idx, :]
+
+    ax.plot(profile_data, range_data, color='purple', linewidth=1.5)
+
+    ax.set_xlabel('Angstrom Exponent 355-532 nm', fontsize=11, fontweight='bold')
+    ax.set_ylabel('Range (m)', fontsize=11, fontweight='bold')
+    
+    ax.set_xlim(-5, 5)
+    ax.set_ylim(0, 7000)
+
+    # Title
+    t_start_str = format_utc_time(start_times[mid_profile_idx])
+    t_stop_str = format_utc_time(stop_times[mid_profile_idx])
+    title = f"Angstrom Exponent 355-532 nm\n{t_start_str} - {t_stop_str} UTC"
+    ax.set_title(title, fontsize=12, fontweight='bold')
+
+    # Draw grid and vertical line at x=0 (black and thicker)
+    ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
+    ax.axvline(0, color='black', linestyle='-', linewidth=1.5)
+
+    plt.tight_layout()
+
+    # Save Plot
+    date_prefix = get_file_date_prefix(start_times[0])
+    out_file = Path(output_dir) / f"{date_prefix}_Angstrom_Exponent_355_532nm.png"
+    plt.savefig(out_file, dpi=300, bbox_inches='tight')
+    print(f"Saved Angstrom Exponent plot: {out_file}")
+    plt.close(fig)
+
+
+def plot_center_of_mass(dataset, output_dir):
+    """Plot Center of Mass vs Time."""
+    if not check_group_exists(dataset, 'L2_Data'):
+        print("Group 'L2_Data' not found. Skipping Center of Mass plot.")
+        return
+
+    l2_group = dataset.groups['L2_Data']
+    
+    required_vars = ['Center_of_Mass', 'Start_Time_AVG_L2', 'Stop_Time_AVG_L2']
+    for v in required_vars:
+        if not check_variable_exists(l2_group, v):
+            print(f"Required variable '{v}' not found in L2_Data. Skipping Center of Mass plot.")
+            return
+
+    cofm_data = l2_group.variables['Center_of_Mass'][:]
+    start_times = l2_group.variables['Start_Time_AVG_L2'][:]
+    stop_times = l2_group.variables['Stop_Time_AVG_L2'][:]
+
+    mean_times = (start_times + stop_times) / 2.0
+    time_datetime = unix_to_datetime(mean_times)
+
+    fig, ax = plt.subplots(figsize=(10, 6))
+
+    # Plot as line with markers
+    ax.plot(time_datetime, cofm_data, color='brown', marker='o', linestyle='-', linewidth=1.5, label='Center of Mass')
+
+    ax.set_xlabel('Time (UTC)', fontsize=11, fontweight='bold')
+    ax.set_ylabel('Center of Mass', fontsize=11, fontweight='bold')
+
+    # Title
+    t_start_str = format_utc_time(start_times[0])
+    t_stop_str = format_utc_time(stop_times[-1])
+    title = f"Center of Mass @ 532 nm\n{t_start_str} - {t_stop_str} UTC"
+    ax.set_title(title, fontsize=12, fontweight='bold')
+
+    # X axis formatting
+    ax.xaxis.set_major_formatter(mdates.DateFormatter('%H:%M:%S'))
+    ax.xaxis.set_major_locator(mdates.AutoDateLocator())
+    plt.setp(ax.xaxis.get_majorticklabels(), rotation=30, ha='right')
+
+    ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
+    ax.set_ylim(bottom=0)
+    
+    plt.tight_layout()
+
+    # Save Plot
+    date_prefix = get_file_date_prefix(start_times[0])
+    out_file = Path(output_dir) / f"{date_prefix}_Center_of_Mass.png"
+    plt.savefig(out_file, dpi=300, bbox_inches='tight')
+    print(f"Saved Center of Mass plot: {out_file}")
+    plt.close(fig)
+
+
+def plot_aeronet_vs_lidar_and_angstrom(dataset, output_dir):
+    """Plot AERONET vs LIDAR synergy parameters (AOD, LR, Angstrom Exponent)."""
     if not check_group_exists(dataset, 'L2_Data'):
         return
 
     l2_group = dataset.groups['L2_Data']
-
-    if 'AERONET_Data' not in l2_group.groups:
-        print("Note: Sub-group 'AERONET_Data' not found in L2_Data. Skipping.")
+    if 'AERONET_Data' not in l2_group.groups or 'LIDAR_AERONET_synergy' not in l2_group.groups:
+        print("Note: AERONET_Data or LIDAR_AERONET_synergy group not found. Skipping synergy plots.")
         return
 
     aeronet_group = l2_group.groups['AERONET_Data']
+    synergy_group = l2_group.groups['LIDAR_AERONET_synergy']
 
-    # Get the time for x-axis as the mean of Start_Time_AVG_L2 and Stop_Time_AVG_L2
-    if not check_variable_exists(l2_group, 'Start_Time_AVG_L2') or not check_variable_exists(l2_group, 'Stop_Time_AVG_L2'):
-        print("Warning: Variables 'Start_Time_AVG_L2' or 'Stop_Time_AVG_L2' not found in L2_Data. Cannot compute x-axis.")
-        return
+    required_vars = ['Start_Time_AVG_L2', 'Stop_Time_AVG_L2']
+    for v in required_vars:
+        if not check_variable_exists(l2_group, v):
+            print(f"Required variable '{v}' not found in L2_Data. Skipping synergy plots.")
+            return
 
-    start_time = l2_group.variables['Start_Time_AVG_L2'][:].astype(np.float64)
-    stop_time = l2_group.variables['Stop_Time_AVG_L2'][:].astype(np.float64)
-    mean_time = (start_time + stop_time) / 2.0
-    time_datetime = unix_to_datetime(mean_time)
+    start_times = l2_group.variables['Start_Time_AVG_L2'][:]
+    stop_times = l2_group.variables['Stop_Time_AVG_L2'][:]
+    mean_times = (start_times + stop_times) / 2.0
+    time_datetime = unix_to_datetime(mean_times)
 
-    # Find matching variables: AERONET_AOD_<X>nm_at_LidarTime
-    aeronet_vars = []
-    for var_name in aeronet_group.variables.keys():
-        if var_name.startswith('AERONET_AOD_') and var_name.endswith('nm_at_LidarTime'):
-            aeronet_vars.append(var_name)
+    # Find AERONET AOD variables
+    aeronet_aod_vars = [v for v in aeronet_group.variables.keys() if v.startswith('AERONET_AOD_') and v.endswith('nm_at_LidarTime')]
 
-    if not aeronet_vars:
-        print("Note: No AERONET_AOD_<X>nm_at_LidarTime variables found.")
-        return
+    for var_name in aeronet_aod_vars:
+        # Extract X (wavelength) from AERONET_AOD_<X>nm_at_LidarTime
+        match = re.match(r'AERONET_AOD_(\d+\.?\d*)nm_at_LidarTime', var_name)
+        if not match:
+            continue
+        wl_str = match.group(1)
+        wl_val = float(wl_str)
 
-    for var_name in aeronet_vars:
-        data = aeronet_group.variables[var_name][:]
-        
-        # Check dimensions
-        if len(data) != len(mean_time):
-            print(f"Warning: Dimension mismatch for {var_name}. Expected {len(mean_time)}, got {len(data)}. Skipping.")
+        # Look for the other matching variables
+        lidar_aod_var = f"AOD_Lidar_{wl_str}nm_vs_AERONET"
+        lr_inv_var = f"LR_inv_{wl_str}nm"
+
+        # Check if they exist in synergy_group
+        if not check_variable_exists(synergy_group, lidar_aod_var) or not check_variable_exists(synergy_group, lr_inv_var):
+            print(f"Missing synergy variables for wavelength {wl_str}nm. Skipping.")
             continue
 
-        wavelength = var_name.replace('AERONET_AOD_', '').replace('nm_at_LidarTime', '')
-        
-        # Check for synergy variables
-        synergy_aod_data = None
-        synergy_lr_data = None
-        synergy_aod_var_name = f'AOD_Lidar_{wavelength}nm_vs_AERONET'
-        synergy_lr_var_name = f'LR_inv_{wavelength}nm'
-        
-        if 'LIDAR_AERONET_synergy' in l2_group.groups:
-            synergy_group = l2_group.groups['LIDAR_AERONET_synergy']
-            if synergy_aod_var_name in synergy_group.variables:
-                synergy_aod_data = synergy_group.variables[synergy_aod_var_name][:]
-                if len(synergy_aod_data) != len(mean_time):
-                    synergy_aod_data = None # Dimension mismatch
-            if synergy_lr_var_name in synergy_group.variables:
-                synergy_lr_data = synergy_group.variables[synergy_lr_var_name][:]
-                if len(synergy_lr_data) != len(mean_time):
-                    synergy_lr_data = None
-        
-        # Filter negative values: "If the value of the variable is negative, do not plot the point."
-        aeronet_mask = (data >= 0)
-        filtered_aeronet_time = time_datetime[aeronet_mask]
-        filtered_aeronet_aod = data[aeronet_mask]
+        # Look for Angstrom Exponent variable where wl_val is inside limits
+        angstrom_var = None
+        angstrom_limits = None
+        for v in aeronet_group.variables.keys():
+            m = re.match(r'AERONET_Angs_(\d+\.?\d*)-(\d+\.?\d*)nm_at_LidarTime', v)
+            if m:
+                low, high = float(m.group(1)), float(m.group(2))
+                if low <= wl_val <= high:
+                    angstrom_var = v
+                    angstrom_limits = (m.group(1), m.group(2))
+                    break
 
-        filtered_lidar_time = None
-        filtered_lidar_aod = None
-        if synergy_aod_data is not None:
-            lidar_mask = (synergy_aod_data >= 0)
-            filtered_lidar_time = time_datetime[lidar_mask]
-            filtered_lidar_aod = synergy_aod_data[lidar_mask]
-
-        filtered_lr_time = None
-        filtered_lidar_lr = None
-        if synergy_lr_data is not None:
-            lr_mask = (synergy_lr_data >= 0)
-            filtered_lr_time = time_datetime[lr_mask]
-            filtered_lidar_lr = synergy_lr_data[lr_mask]
-
-        if len(filtered_aeronet_time) == 0 and (filtered_lidar_time is None or len(filtered_lidar_time) == 0):
-            print(f"Note: No valid (positive) points found for {var_name}. Skipping plot.")
+        if not angstrom_var:
+            print(f"Could not find matching Angstrom Exponent variable for wavelength {wl_val}nm. Skipping.")
             continue
 
-        # Find Angstrom Exponent variables
-        angstrom_vars = [v for v in aeronet_group.variables.keys() if v.startswith('AERONET_Angs_') and v.endswith('_at_LidarTime')]
+        # Load data
+        aeronet_aod = aeronet_group.variables[var_name][:]
+        lidar_aod = synergy_group.variables[lidar_aod_var][:]
+        lr_inv = synergy_group.variables[lr_inv_var][:]
+        angstrom_exp = aeronet_group.variables[angstrom_var][:]
+
+        # Filter out negative values
+        # We only keep points where the specific variable is positive/non-negative
+        ae_mask = aeronet_aod >= 0
+        l_mask = lidar_aod >= 0
+        lr_mask = lr_inv >= 0
+        ang_mask = angstrom_exp >= 0
+
+        # Colors based on wavelength
+        primary_color = get_wavelength_color(wl_val)
         
-        # fallback: if not found, try AERONET_Angstrom_Exponent_
-        if not angstrom_vars:
-            angstrom_vars = [v for v in aeronet_group.variables.keys() if v.startswith('AERONET_Angstrom_Exponent_')]
+        # Figure with 3 rows x 1 column
+        fig, axes = plt.subplots(3, 1, figsize=(10, 12), sharex=True)
 
-        angstrom_data = None
-        angstrom_suffix = "X-Y"
-        filtered_angs_time = None
-        filtered_angs_data = None
-
-        if angstrom_vars:
-            angstrom_var_name = angstrom_vars[0]
-            angstrom_data = aeronet_group.variables[angstrom_var_name][:]
-            if angstrom_var_name.startswith('AERONET_Angs_'):
-                angstrom_suffix = angstrom_var_name.replace('AERONET_Angs_', '').replace('_at_LidarTime', '')
-            else:
-                angstrom_suffix = angstrom_var_name.replace('AERONET_Angstrom_Exponent_', '')
-            
-            if len(angstrom_data) == len(mean_time):
-                angs_mask = (angstrom_data >= 0)
-                filtered_angs_time = time_datetime[angs_mask]
-                filtered_angs_data = angstrom_data[angs_mask]
-            else:
-                angstrom_data = None # Dimension mismatch
-
-        # Create the plot
-        num_subplots = 1
-        if filtered_lidar_lr is not None: num_subplots += 1
-        if filtered_angs_data is not None: num_subplots += 1
-
-        if num_subplots > 1:
-            fig, axes = plt.subplots(num_subplots, 1, figsize=(12, 4 * num_subplots), sharex=False)
-            if num_subplots == 2:
-                ax1, ax2 = axes
-                ax3 = None
-            else:
-                ax1, ax2, ax3 = axes
-            plt.subplots_adjust(hspace=0.3)
+        # ---------------- Figure 1: AODs ----------------
+        axes[0].scatter(time_datetime[ae_mask], aeronet_aod[ae_mask], color=primary_color, marker='o', label=f'AERONET AOD @ {wl_str} nm')
+        # Use cross marker + different shade/color or marker styling to distinguish
+        axes[0].scatter(time_datetime[l_mask], lidar_aod[l_mask], color='orange' if primary_color == 'blue' else 'cyan', marker='x', s=60, label=f'Lidar AOD @ {wl_str} nm')
+        axes[0].grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
+        axes[0].set_ylabel(f'AOD at {wl_str} nm [dimensionless]', fontsize=10, fontweight='bold')
+        axes[0].legend(loc='best')
+        
+        # Limit y-lim axis between 0 and 50% higher than the maximum value
+        max_val = 0.0
+        if aeronet_aod[ae_mask].size > 0:
+            max_val = max(max_val, np.max(aeronet_aod[ae_mask]))
+        if lidar_aod[l_mask].size > 0:
+            max_val = max(max_val, np.max(lidar_aod[l_mask]))
+        if max_val > 0:
+            axes[0].set_ylim(0, max_val * 1.5)
         else:
-            fig, ax1 = plt.subplots(figsize=(12, 6))
-            ax2 = ax3 = None
+            axes[0].set_ylim(0, 1.0) # Fallback if no valid data
         
-        # Plot AOD comparison on ax1
-        aeronet_color = '#1f77b4'  # blue
-        lidar_color = '#ff7f0e'    # orange
+        t_start_str = format_utc_time(start_times[0])
+        t_stop_str = format_utc_time(stop_times[-1])
+        axes[0].set_title(f"AERONET AOD vs Lidar AOD at {wl_str} nm\nStart time: {t_start_str} - Stop time: {t_stop_str} UTC", fontsize=11, fontweight='bold')
 
-        if len(filtered_aeronet_time) > 0:
-            ax1.scatter(filtered_aeronet_time, filtered_aeronet_aod, marker='o', color=aeronet_color,
-                        edgecolor='black', linewidth=0.5, s=40,
-                        label=f'AERONET AOD {wavelength}nm')
+        # ---------------- Figure 2: LR ----------------
+        axes[1].scatter(time_datetime[lr_mask], lr_inv[lr_mask], color=primary_color, marker='D', label=f'LR @ {wl_str} nm')
+        axes[1].grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
+        axes[1].set_ylabel(f'LR @ {wl_str} nm', fontsize=10, fontweight='bold')
+        axes[1].legend(loc='best')
+        axes[1].set_ylim(0, 100)
 
-        if filtered_lidar_aod is not None and len(filtered_lidar_time) > 0:
-            ax1.scatter(filtered_lidar_time, filtered_lidar_aod, marker='x', color=lidar_color,
-                        linewidth=1.5, s=60,
-                        label=f'Lidar AOD {wavelength}nm')
+        # ---------------- Figure 3: Angstrom Exponent ----------------
+        axes[2].scatter(time_datetime[ang_mask], angstrom_exp[ang_mask], color='purple', marker='s', label=f'Angstrom Exp {angstrom_limits[0]}-{angstrom_limits[1]} nm')
+        axes[2].grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
+        axes[2].set_ylabel(f'Angstrom Exponent at {angstrom_limits[0]}-{angstrom_limits[1]} nm [dimensionless]', fontsize=10, fontweight='bold')
+        axes[2].legend(loc='best')
+        axes[2].set_ylim(0, 2)
 
-        ax1.legend(loc='best')
-        ax1.set_ylabel(f'AOD at {wavelength}nm', fontsize=12, fontweight='bold')
-        
-        # Title with time in human-readable format
-        human_time_start = time_datetime[0].strftime('%Y-%m-%d %H:%M:%S')
-        human_time_end = time_datetime[-1].strftime('%H:%M:%S')
-        ax1.set_title(f'Synergy Plot at {wavelength}nm\nTime: {human_time_start} to {human_time_end} (UTC)', fontsize=14, fontweight='bold')
-        
-        # Plot LR on ax2 if available
-        if ax2 is not None and filtered_lidar_lr is not None and len(filtered_lr_time) > 0:
-            ax2.scatter(filtered_lr_time, filtered_lidar_lr, marker='D', color='#2ca02c',
-                        edgecolor='black', linewidth=0.5, s=45,
-                        label=f'Lidar Ratio {wavelength}nm')
-            ax2.set_ylabel(f'LR (sr) at {wavelength}nm', fontsize=12, fontweight='bold')
-            ax2.legend(loc='best')
-            
-        # Plot Angstrom Exponent on ax3 if available
-        if ax3 is not None and filtered_angs_data is not None and len(filtered_angs_time) > 0:
-            ax3.scatter(filtered_angs_time, filtered_angs_data, marker='s', color='#8E44AD', 
-                        edgecolor='black', linewidth=0.5, s=40, label=f'Angstrom Exp {angstrom_suffix}')
-            ax3.set_ylabel('Angstrom Exp', fontsize=12, fontweight='bold')
-            ax3.legend(loc='best')
+        # X axis formatting (shared across subplots via sharex)
+        axes[2].set_xlabel('Time (UTC)', fontsize=11, fontweight='bold')
+        axes[2].xaxis.set_major_formatter(mdates.DateFormatter('%H:%M:%S'))
+        axes[2].xaxis.set_major_locator(mdates.AutoDateLocator())
+        plt.setp(axes[2].xaxis.get_majorticklabels(), rotation=30, ha='right')
 
-        # Draw grid lines for all active subplots
-        active_axes = [ax for ax in [ax1, ax2, ax3] if ax is not None]
-        for ax in active_axes:
-            ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.7)
-            ax.minorticks_on()
-            ax.xaxis.set_major_formatter(mdates.DateFormatter('%H:%M:%S'))
-            ax.xaxis.set_major_locator(mdates.AutoDateLocator())
-            plt.setp(ax.xaxis.get_majorticklabels(), rotation=45, ha='right')
-            ax.set_xlabel('Time (UTC)', fontsize=12, fontweight='bold')
-
-        # Save the plot
-        filename = f'AERONET_vs_LIDAR_AOD_{wavelength}nm_LRs_Sinergy_Angstrom_Exponent_{angstrom_suffix}_at_LidarTime.png'
-        if output_dir is None:
-            output_path = Path(filename)
-        else:
-            output_path = Path(output_dir) / filename
-        
         plt.tight_layout()
-        plt.savefig(output_path, dpi=300, bbox_inches='tight')
-        print(f"Plot saved successfully: {output_path.absolute()}")
+
+        # Save Plot
+        date_prefix = get_file_date_prefix(start_times[0])
+        out_file = Path(output_dir) / f"{date_prefix}_AERONET_vs_LIDAR_AOD_{wl_str}nm_LRs_Sinergy_Angstrom_Exponent_{angstrom_limits[0]}-{angstrom_limits[1]}_at_LidarTime.png"
+        plt.savefig(out_file, dpi=300, bbox_inches='tight')
+        print(f"Saved synergy plot: {out_file}")
         plt.close(fig)
 
 
-def plot_aod_lr(dataset, output_dir=None):
-    """
-    Plot the AOD_LR variable from the L2_Data group.
-    
-    AOD_LR is a matrix (time, LRs). It should be plotted as a multi-line plot:
-    x-axis: Start_Time_AVG_L2 (converted to UTC human-readable)
-    y-axis: AOD_LR values for each LR slice
-    legend: L2_Data/LRs values
-    """
-    # Check if L2_Data group exists
+def plot_aerosol_backscatter_synergy_colormap(dataset, output_dir):
+    """Plot Aerosol Backscatter (from the synergy) colormap."""
     if not check_group_exists(dataset, 'L2_Data'):
         return
 
     l2_group = dataset.groups['L2_Data']
-
-    # Check if AOD_LR variable exists
-    if not check_variable_exists(l2_group, 'AOD_LR'):
-        print("Note: Variable 'AOD_LR' not found in L2_Data. Skipping.")
+    if 'LIDAR_AERONET_synergy' not in l2_group.groups:
         return
 
-    # Check if Start_Time_AVG_L2 exists
-    if not check_variable_exists(l2_group, 'Start_Time_AVG_L2'):
-        print("Warning: Variable 'Start_Time_AVG_L2' not found for AOD_LR plot.")
+    synergy_group = l2_group.groups['LIDAR_AERONET_synergy']
+
+    required_vars = ['Start_Time_AVG_L2', 'Stop_Time_AVG_L2', 'range']
+    for v in required_vars:
+        if not check_variable_exists(l2_group, v):
+            return
+
+    start_times = l2_group.variables['Start_Time_AVG_L2'][:]
+    stop_times = l2_group.variables['Stop_Time_AVG_L2'][:]
+    range_data = l2_group.variables['range'][:]
+    mean_times = (start_times + stop_times) / 2.0
+    time_datetime = unix_to_datetime(mean_times)
+
+    # Find backscatter synergy variables
+    backscatter_vars = [v for v in synergy_group.variables.keys() if v.startswith('Aerosol_Backscatter_') and v.endswith('_synergy')]
+
+    for var_name in backscatter_vars:
+        # Extract XXX wavelength
+        match = re.match(r'Aerosol_Backscatter_(\d+\.?\d*)nm_synergy', var_name)
+        if not match:
+            continue
+        wl_str = match.group(1)
+
+        data = synergy_group.variables[var_name][:]
+
+        fig, ax = plt.subplots(figsize=(10, 6))
+
+        # Robust scaling
+        mask_range = (range_data >= 0) & (range_data <= 20000)
+        data_subset = data[:, mask_range]
+        
+        # Convert MaskedArray to filled array with NaNs to avoid UserWarning and incorrect scaling
+        data_to_scale = np.asanyarray(data_subset)
+        if hasattr(data_to_scale, 'filled'):
+            data_to_scale = data_to_scale.filled(np.nan)
+            
+        v_min = np.nanpercentile(data_to_scale, 5) if data_to_scale.size > 0 else None
+        v_max = np.nanpercentile(data_to_scale, 95) if data_to_scale.size > 0 else None
+
+        im = ax.pcolormesh(time_datetime, range_data, data.T, cmap='jet', vmin=v_min, vmax=v_max, shading='auto')
+
+        if len(time_datetime) <= 1:
+            ax.text(0.5, 0.5, "No colormap is produce since there is only one profile to plot.", 
+                    transform=ax.transAxes, fontsize=12, color='red', alpha=0.8, ha='center', va='center', fontweight='bold')
+
+        ax.set_xlabel('Time (UTC)', fontsize=11, fontweight='bold')
+        ax.set_ylabel('Range [m]', fontsize=11, fontweight='bold')
+        ax.set_ylim(0, min(20000, np.max(range_data)))
+
+        # Title
+        t_start_str = format_utc_time(start_times[0])
+        t_stop_str = format_utc_time(stop_times[-1])
+        title = f"Aerosol Backscatter @ {wl_str} nm\nStart time: {t_start_str} - Stop time: {t_stop_str} UTC"
+        ax.set_title(title, fontsize=12, fontweight='bold')
+
+        # X axis formatting
+        ax.xaxis.set_major_formatter(mdates.DateFormatter('%H:%M:%S'))
+        ax.xaxis.set_major_locator(mdates.AutoDateLocator())
+        plt.setp(ax.xaxis.get_majorticklabels(), rotation=30, ha='right')
+
+        ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
+        plt.colorbar(im, ax=ax, label='Backscatter Coefficient [1/m/sr]')
+
+        plt.tight_layout()
+
+        # Save Plot
+        date_prefix = get_file_date_prefix(start_times[0])
+        out_file = Path(output_dir) / f"{date_prefix}_Aerosol_Backscatter_{wl_str}nm_synergy_ColorMap.png"
+        plt.savefig(out_file, dpi=300, bbox_inches='tight')
+        print(f"Saved synergy backscatter colormap plot: {out_file}")
+        plt.close(fig)
+
+
+def plot_aerosol_backscatter_synergy_2d(dataset, output_dir):
+    """Plot Aerosol Backscatter (from the synergy) 2D profile."""
+    if not check_group_exists(dataset, 'L2_Data'):
         return
 
-    # Check if LRs exists
-    if not check_variable_exists(l2_group, 'LRs'):
-        print("Warning: Variable 'LRs' not found for AOD_LR plot.")
+    l2_group = dataset.groups['L2_Data']
+    if 'LIDAR_AERONET_synergy' not in l2_group.groups:
         return
 
-    # Read data
-    aod_lr = l2_group.variables['AOD_LR'][:]
-    unix_time = l2_group.variables['Start_Time_AVG_L2'][:]
-    lrs = l2_group.variables['LRs'][:]
+    synergy_group = l2_group.groups['LIDAR_AERONET_synergy']
 
-    # Convert Unix time to datetime
-    time_datetime = unix_to_datetime(unix_time)
-    selected_wavelength, selected_channel = get_l2_selected_wavelength(dataset, l2_group)
-    wavelength_str = f'Channel {selected_channel}'
-    if selected_wavelength is not None:
-        wavelength_str = f'{selected_wavelength} nm'
+    required_vars = ['Start_Time_AVG_L2', 'Stop_Time_AVG_L2', 'range']
+    for v in required_vars:
+        if not check_variable_exists(l2_group, v):
+            return
 
-    # Create the plot
-    fig, ax = plt.subplots(figsize=(12, 8))
+    start_times = l2_group.variables['Start_Time_AVG_L2'][:]
+    stop_times = l2_group.variables['Stop_Time_AVG_L2'][:]
+    range_data = l2_group.variables['range'][:]
 
-    # Plot each LR slice
-    # aod_lr shape is (time, LRs)
-    num_lrs = len(lrs)
-    for i in range(num_lrs):
-        ax.plot(time_datetime, aod_lr[:, i], label=f'LR = {lrs[i]} sr')
+    # Find backscatter synergy variables
+    backscatter_vars = [v for v in synergy_group.variables.keys() if v.startswith('Aerosol_Backscatter_') and v.endswith('_synergy')]
 
-    # Formatting
-    ax.set_xlabel('Time (UTC)', fontsize=12, fontweight='bold')
-    ax.set_ylabel('AOD', fontsize=12, fontweight='bold')
-    
-    date_str = time_datetime[0].strftime('%Y-%m-%d')
-    ax.set_title(
-        f'AOD for different Lidar Ratios (LRs) - {wavelength_str} - {date_str} (UTC)',
-        fontsize=14, fontweight='bold'
-    )
-    
-    # Format x-axis to show times nicely
-    ax.xaxis.set_major_formatter(mdates.DateFormatter('%H:%M:%S'))
-    ax.xaxis.set_major_locator(mdates.AutoDateLocator())
-    plt.setp(ax.xaxis.get_majorticklabels(), rotation=45, ha='right')
+    for var_name in backscatter_vars:
+        # Extract XXX wavelength
+        match = re.match(r'Aerosol_Backscatter_(\d+\.?\d*)nm_synergy', var_name)
+        if not match:
+            continue
+        wl_str = match.group(1)
+        wl_val = float(wl_str)
 
-    # Grid
-    ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.7)
-    
-    # Legend - might be large, so put it outside or in a scrollable way if many
-    if num_lrs > 10:
-        ax.legend(loc='center left', bbox_to_anchor=(1, 0.5), fontsize='small', ncol=2 if num_lrs > 20 else 1)
-    else:
-        ax.legend(loc='best')
+        data = synergy_group.variables[var_name][:]
 
-    plt.tight_layout()
+        # Slice at the middle point in time
+        mid_idx = len(start_times) // 2
+        profile_data = data[mid_idx, :]
 
-    # Save the plot
-    if output_dir is None:
-        output_path = Path('AOD_LR.png')
-    else:
-        output_path = Path(output_dir) / 'AOD_LR.png'
+        fig, ax = plt.subplots(figsize=(8, 10))
 
-    plt.savefig(output_path, dpi=300, bbox_inches='tight')
-    print(f"Plot saved successfully: {output_path.absolute()}")
+        # Wavelength color
+        plot_color = get_wavelength_color(wl_val)
 
-    # Close the figure
-    plt.close(fig)
+        # Plot profile vs range (x-axis: backscatter, y-axis: range)
+        ax.plot(profile_data, range_data, color=plot_color, linewidth=1.5)
+
+        ax.set_xlabel('Aerosol Backscatter profile [1/m/sr]', fontsize=11, fontweight='bold')
+        ax.set_ylabel('Range [m]', fontsize=11, fontweight='bold')
+        ax.set_ylim(0, min(20000, np.max(range_data)))
+
+        # Title
+        t_start_str = format_utc_time(start_times[mid_idx])
+        t_stop_str = format_utc_time(stop_times[mid_idx])
+        title = f"Aerosol Backscatter @ {wl_str} nm\n{t_start_str} - {t_stop_str} UTC"
+        ax.set_title(title, fontsize=12, fontweight='bold')
+
+        ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
+
+        # Robust scaling for X axis (within 20000m range)
+        mask = (range_data >= 0) & (range_data <= 20000)
+        profile_subset = profile_data[mask]
+        if profile_subset.size > 0:
+            # Convert MaskedArray to filled array with NaNs to avoid UserWarning and incorrect scaling
+            data_to_scale = np.asanyarray(profile_subset)
+            if hasattr(data_to_scale, 'filled'):
+                data_to_scale = data_to_scale.filled(np.nan)
+                
+            v_min = np.nanpercentile(data_to_scale, 1)
+            v_max = np.nanpercentile(data_to_scale, 99)
+            padding = (v_max - v_min) * 0.1 if v_max > v_min else 1e-6
+            ax.set_xlim(v_min - padding, v_max + padding)
+            
+            # Remark the grid line at x=0 by making it thicker
+            ax.axvline(0, color='gray', linestyle='-', linewidth=1.5, alpha=0.8)
+
+        plt.tight_layout()
+
+        # Save Plot
+        date_prefix = get_file_date_prefix(start_times[0])
+        out_file = Path(output_dir) / f"{date_prefix}_Aerosol_Backscatter_{wl_str}nm_synergy.png"
+        plt.savefig(out_file, dpi=300, bbox_inches='tight')
+        print(f"Saved synergy backscatter 2D profile plot: {out_file}")
+        plt.close(fig)
+
+
+def plot_aerosol_backscatter_l2_2d(dataset, output_dir):
+    """Plot Aerosol Backscatter L2 2D profile when synergy group does not exist."""
+    if not check_group_exists(dataset, 'L2_Data'):
+        return
+
+    l2_group = dataset.groups['L2_Data']
+    if 'LIDAR_AERONET_synergy' in l2_group.groups:
+        return
+
+    required_vars = ['Start_Time_AVG_L2', 'Stop_Time_AVG_L2', 'range']
+    for v in required_vars:
+        if not check_variable_exists(l2_group, v):
+            return
+
+    start_times = l2_group.variables['Start_Time_AVG_L2'][:]
+    stop_times = l2_group.variables['Stop_Time_AVG_L2'][:]
+    range_data = l2_group.variables['range'][:]
+
+    # Find backscatter variables matching Aerosol_Backscatter_<XXX>nm_LR
+    backscatter_vars = [v for v in l2_group.variables.keys() if v.startswith('Aerosol_Backscatter_') and v.endswith('_LR')]
+
+    for var_name in backscatter_vars:
+        # Extract XXX wavelength
+        match = re.match(r'Aerosol_Backscatter_(\d+\.?\d*)nm_LR', var_name)
+        if not match:
+            continue
+        wl_str = match.group(1)
+        wl_val = float(wl_str)
+
+        data = l2_group.variables[var_name][:]
+
+        if data.ndim != 3:
+            continue
+
+        # Slices
+        mid_time_idx = len(start_times) // 2
+        mid_lrs_idx = data.shape[1] // 2
+        profile_data = data[mid_time_idx, mid_lrs_idx, :]
+
+        fig, ax = plt.subplots(figsize=(8, 10))
+
+        # Wavelength color
+        plot_color = get_wavelength_color(wl_val)
+
+        # Plot profile vs range
+        ax.plot(profile_data, range_data, color=plot_color, linewidth=1.5)
+
+        ax.set_xlabel('Aerosol Backscatter profile [1/m/sr]', fontsize=11, fontweight='bold')
+        ax.set_ylabel('Range [m]', fontsize=11, fontweight='bold')
+        ax.set_ylim(0, min(20000, np.max(range_data)))
+
+        # Title
+        t_start_str = format_utc_time(start_times[mid_time_idx])
+        t_stop_str = format_utc_time(stop_times[mid_time_idx])
+        title = f"Aerosol Backscatter @ {wl_str} nm\n{t_start_str} - {t_stop_str} UTC"
+        ax.set_title(title, fontsize=12, fontweight='bold')
+
+        ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
+
+        # Robust scaling for X axis (within 20000m range)
+        mask = (range_data >= 0) & (range_data <= 20000)
+        profile_subset = profile_data[mask]
+        if profile_subset.size > 0:
+            data_to_scale = np.asanyarray(profile_subset)
+            if hasattr(data_to_scale, 'filled'):
+                data_to_scale = data_to_scale.filled(np.nan)
+                
+            v_min = np.nanpercentile(data_to_scale, 1)
+            v_max = np.nanpercentile(data_to_scale, 99)
+            padding = (v_max - v_min) * 0.1 if v_max > v_min else 1e-6
+            ax.set_xlim(v_min - padding, v_max + padding)
+            
+            # Remark the grid line at x=0 by making it thicker
+            ax.axvline(0, color='gray', linestyle='-', linewidth=1.5, alpha=0.8)
+
+        plt.tight_layout()
+
+        # Save Plot as YYYYMMDD_Aerosol_Backscatter_<XXX>nm_synergy.png
+        date_prefix = get_file_date_prefix(start_times[0])
+        out_file = Path(output_dir) / f"{date_prefix}_Aerosol_Backscatter_{wl_str}nm_synergy.png"
+        plt.savefig(out_file, dpi=300, bbox_inches='tight')
+        print(f"Saved L2 backscatter 2D profile plot: {out_file}")
+        plt.close(fig)
+
+
+def plot_aerosol_backscatter_l2_non_lr_2d(dataset, output_dir):
+    """Plot Aerosol Backscatter L2 2D profile when synergy group does not exist (non-LR version)."""
+    if not check_group_exists(dataset, 'L2_Data'):
+        return
+
+    l2_group = dataset.groups['L2_Data']
+    if 'LIDAR_AERONET_synergy' in l2_group.groups:
+        return
+
+    required_vars = ['Start_Time_AVG_L2', 'Stop_Time_AVG_L2', 'range']
+    for v in required_vars:
+        if not check_variable_exists(l2_group, v):
+            return
+
+    start_times = l2_group.variables['Start_Time_AVG_L2'][:]
+    stop_times = l2_group.variables['Stop_Time_AVG_L2'][:]
+    range_data = l2_group.variables['range'][:]
+
+    # Find backscatter variables matching Aerosol_Backscatter_<XXX>nm
+    backscatter_vars = [v for v in l2_group.variables.keys() if v.startswith('Aerosol_Backscatter_') and v.endswith('nm')]
+
+    for var_name in backscatter_vars:
+        # Extract XXX wavelength
+        match = re.match(r'Aerosol_Backscatter_(\d+\.?\d*)nm$', var_name)
+        if not match:
+            continue
+        wl_str = match.group(1)
+        wl_val = float(wl_str)
+
+        data = l2_group.variables[var_name][:]
+
+        if data.ndim != 3:
+            continue
+
+        # Slices
+        mid_time_idx = len(start_times) // 2
+        mid_lrs_idx = data.shape[1] // 2
+        profile_data = data[mid_time_idx, mid_lrs_idx, :]
+
+        fig, ax = plt.subplots(figsize=(8, 10))
+
+        # Wavelength color
+        plot_color = get_wavelength_color(wl_val)
+
+        # Plot profile vs range
+        ax.plot(profile_data, range_data, color=plot_color, linewidth=1.5)
+
+        ax.set_xlabel('Aerosol Backscatter profile [1/m/sr]', fontsize=11, fontweight='bold')
+        ax.set_ylabel('Range [m]', fontsize=11, fontweight='bold')
+        ax.set_ylim(0, min(20000, np.max(range_data)))
+
+        # Title
+        t_start_str = format_utc_time(start_times[mid_time_idx])
+        t_stop_str = format_utc_time(stop_times[mid_time_idx])
+        title = f"Aerosol Backscatter @ {wl_str} nm\n{t_start_str} - {t_stop_str} UTC"
+        ax.set_title(title, fontsize=12, fontweight='bold')
+
+        ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
+
+        # Robust scaling for X axis (within 20000m range)
+        mask = (range_data >= 0) & (range_data <= 20000)
+        profile_subset = profile_data[mask]
+        if profile_subset.size > 0:
+            data_to_scale = np.asanyarray(profile_subset)
+            if hasattr(data_to_scale, 'filled'):
+                data_to_scale = data_to_scale.filled(np.nan)
+                
+            v_min = np.nanpercentile(data_to_scale, 1)
+            v_max = np.nanpercentile(data_to_scale, 99)
+            padding = (v_max - v_min) * 0.1 if v_max > v_min else 1e-6
+            ax.set_xlim(v_min - padding, v_max + padding)
+            
+            # Remark the grid line at x=0 by making it thicker
+            ax.axvline(0, color='gray', linestyle='-', linewidth=1.5, alpha=0.8)
+
+        plt.tight_layout()
+
+        # Save Plot as Aerosol_Backscatter_<XXX>nm.png
+        out_file = Path(output_dir) / f"Aerosol_Backscatter_{wl_str}nm.png"
+        plt.savefig(out_file, dpi=300, bbox_inches='tight')
+        print(f"Saved L2 backscatter (non-LR) 2D profile plot: {out_file}")
+        plt.close(fig)
 
 
 def main():
-    """Main function to parse arguments and process NetCDF file."""
-    parser = argparse.ArgumentParser(
-        description='Read and plot data from NetCDF files.',
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
-Examples:
-    python plot_netcdf.py data.nc
-    python plot_netcdf.py /path/to/data.nc
-        """
-    )
-    parser.add_argument('netcdf_file', type=str, 
-                       help='Path to the NetCDF file to process')
-    parser.add_argument('output_dir', type=str,
-                       help='Directory where the PNG files must be saved')
-    parser.add_argument('time_index', type=int, nargs='?', default=0,
-                       help='Time index for Aerosol_Extinction plot (default: 0)')
-    
+    parser = argparse.ArgumentParser(description='Read and plot data from NetCDF files.')
+    parser.add_argument('netcdf_file', type=str, help='Path to the NetCDF file to process')
+    parser.add_argument('output_dir', type=str, help='Directory where the PNG files must be saved')
     args = parser.parse_args()
-    
-    # Check if file exists
+
     netcdf_path = Path(args.netcdf_file)
     if not netcdf_path.exists():
         print(f"Error: File '{netcdf_path}' does not exist.")
         sys.exit(1)
-    
-    if not netcdf_path.is_file():
-        print(f"Error: '{netcdf_path}' is not a file.")
-        sys.exit(1)
-    
-    # Create output directory if it doesn't exist
+
     output_path = Path(args.output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
-    
-    print(f"Reading NetCDF file: {netcdf_path.absolute()}")
-    
+
+    print(f"Opening NetCDF file: {netcdf_path.absolute()}")
     try:
-        # Open the NetCDF file
         with nc.Dataset(netcdf_path, 'r') as dataset:
-            print(f"Successfully opened NetCDF file.")
-            print(f"Available groups: {list(dataset.groups.keys())}")
-            
-            # Plot Layer_Mask
-            plot_layer_mask(dataset, args.output_dir)
+            # 1. Layer Mask
+            plot_layer_mask(dataset, output_path)
 
-            # Plot range-corrected Raw_Lidar_Data_L1 ColorMap
-            plot_range_corrected_lidar_signal_l1_colormap(dataset, args.output_dir)
-            
-            # Plot Aerosol_Extinction
-            plot_aerosol_extinction(dataset, args.time_index, args.output_dir)
-            
-            # Plot Aerosol_Backscatter
-            plot_Aerosol_Backscatter(dataset, args.time_index, args.output_dir)
-            
-            # Plot Aerosol_Backscatter ColorMap
-            plot_Aerosol_Backscatter_colormap(dataset, args.output_dir)
+            # 2. Raw Lidar Data L1
+            plot_raw_lidar_data_l1(dataset, output_path)
 
-            # Plot Aerosol_Extinction ColorMap
-            plot_aerosol_extinction_colormap(dataset, args.output_dir)
-            
-            # Plot Range Corrected Lidar Signal
-            plot_range_corrected_lidar_signal(dataset, args.time_index, args.output_dir)
-            
-            # Plot Range Corrected Lidar Signal ColorMap
-            plot_range_corrected_lidar_signal_colormap(dataset, args.output_dir)
-            
-            # Plot AERONET Data
-            plot_aeronet_data(dataset, args.output_dir)
-            
-            # Plot AOD_LR
-            plot_aod_lr(dataset, args.output_dir)
-            
+            # 3. Range Corrected Lidar Signal L2
+            plot_range_corrected_lidar_signal_l2(dataset, output_path)
+
+            # Angstrom Exponent
+            plot_angstrom_exponent(dataset, output_path)
+
+            # Center of Mass
+            plot_center_of_mass(dataset, output_path)
+
+            # 4. AERONET vs Lidar synergy
+            plot_aeronet_vs_lidar_and_angstrom(dataset, output_path)
+
+            # 5. Aerosol Backscatter Synergy Colormap
+            plot_aerosol_backscatter_synergy_colormap(dataset, output_path)
+
+            # 6. Aerosol Backscatter Synergy 2D profile
+            plot_aerosol_backscatter_synergy_2d(dataset, output_path)
+
+            # 7. Aerosol Backscatter L2 2D profile (when synergy does not exist)
+            plot_aerosol_backscatter_l2_2d(dataset, output_path)
+
+            # 8. Aerosol Backscatter L2 2D profile (non-LR, when synergy does not exist)
+            plot_aerosol_backscatter_l2_non_lr_2d(dataset, output_path)
+
     except Exception as e:
         print(f"Error processing NetCDF file: {e}")
         import traceback
         traceback.print_exc()
         sys.exit(1)
-    
-    print("Processing complete!")
+
+    print("Finished processing all plots successfully!")
 
 
 if __name__ == '__main__':

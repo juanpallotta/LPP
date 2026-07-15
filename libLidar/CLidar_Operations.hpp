@@ -34,7 +34,7 @@ public:
     void    MakeRangeCorrected( strcLidarSignal*, strcGlobalParameters*, strcMolecularData*                     ) ;
     void    MakeRangeCorrected( strcLidarSignal*, strcGlobalParameters*, double**, strcMolecularData*           ) ;
 
-    void    BiasCorrection      ( double*, strcGlobalParameters*, strcMolecularData*                            ) ;
+    void    BiasCorrection      ( double*, strcGlobalParameters*, CMolecularData*                               ) ;
 
     void    Find_Max_Range      ( double*, strcMolecularData*, strcGlobalParameters*                            ) ;
     void    Find_Max_Mol_Range  ( double*, strcMolecularData*, strcGlobalParameters*, int                       ) ;
@@ -42,10 +42,10 @@ public:
 
     // void    Remove_Cloud_Mol_Range( double*, strcGlobalParameters*, strcMolecularData*                          ) ;
     void    Remove_Bkg_Mol_Range  ( double*, strcGlobalParameters*, strcMolecularData*                          ) ;
-    void    Bias_Substraction_Auto( double*, strcMolecularData*, strcGlobalParameters*, double*, double*        ) ;
+    void    Bias_Substraction_Auto( double*, CMolecularData*, strcGlobalParameters*, double*, double*        ) ;
     void 	Bias_Substraction_Mean( double*, strcMolecularData*, strcGlobalParameters*, double*                 ) ;
     void 	Bias_Substraction_Pre_Trigger( double*, strcGlobalParameters*, double*          ) ;
-    void 	Bias_Substraction_MolFit(strcMolecularData*, const double*, strcGlobalParameters*, double*          ) ;
+    void 	Bias_Substraction_MolFit(CMolecularData*, const double*, strcGlobalParameters*, double*          ) ;
 
     void    Lidar_Signals_Corrections( strcGlobalParameters*, CMolecularData*, double**, double**, double***, double***, double*** ) ;
 

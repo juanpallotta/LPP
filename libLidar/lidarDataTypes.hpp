@@ -62,8 +62,8 @@ typedef struct{
 
 struct strcGlobalParameters
 {
-	char 	FILE_PARAMETERS[500] 		; //! MAKE IT string CLASS!!!!!
-	char 	FILE_SOFT_CODED_VALUES[500] ; //! MAKE IT string CLASS!!!!!
+	char 	FILE_PARAMETERS[500] 		;
+	char 	FILE_SOFT_CODED_VALUES[500] ;
 	// char 	Measurement_Att_File[500] 	;
 	char    inputDataFileFormat[50]	;
 	char	*Path_File_In  			;
@@ -78,7 +78,6 @@ struct strcGlobalParameters
 	double 	dr 						;
 	double 	dzr						;
 	int 	nChMax 					;
-	int 	nCh 					;
 	int 	*indx_gluing_Low_AN		;
 	int 	*indx_gluing_High_PHO	;
 	int 	*indx_Ch_Pol_S			;
@@ -107,11 +106,14 @@ struct strcGlobalParameters
 	int 	*nShots				 	;
 	int		lambda					;
 	int		*iLambda			  	;
-	int		*indxWL_PDL1			;
-	int		*indxWL_PDL2			; // TIENE QUE SER UN VECTOR 
-	int		indxWL_Raman			; // INDEX OF THE WAVELENGTH USED FOR RAMAN INVERSION
+	int 	nCh 					;
 	int 	nCh_to_process_L1		;
 	int 	nCh_to_process_L2		;
+	int		*indxWL_PDL1			; // [0-(nCh-1)]
+	int		*indxWL_PDL2			; // [0-(nCh-1)]
+	int		indxWL_Raman			;
+	int 	nCh_to_process			; // LENGTH OF indxWL_PDL1 OR indxWL_PDL2
+	int		indxCh_to_process		; // [0-(nCh_to_process)]
 	int 	nLambda					;
 	char	*sPol			    	;
 	int		*iPol			    	;
@@ -150,6 +152,8 @@ struct strcGlobalParameters
 	double  *pres_Pa_agl			;
 	double  *temp_K_agl_AVG			;
 	double  *pres_Pa_agl_AVG		;
+	int     *Raw_Data_Start_Time_AVG ;
+	int     *Raw_Data_Stop_Time_AVG  ;
 	char	StartDate[20]			;
 	char	StartTime[20]			;
 	char	StopDate[20]			;
@@ -183,17 +187,17 @@ struct strcGlobalParameters
 
 struct strcMolecularData
 { // IN HIGH RESOLUTION
-	double 	*betaMol   		=NULL 	;
-	double 	*betaMol_avg  	=NULL 	;
-	double 	*alphaRam  		=NULL 	;
-	double 	*betaRam   		=NULL 	;
-	double 	*alphaMol  		=NULL	;
-	double 	*alphaMol_avg 	=NULL	;
+	double 	**betaMol   	=NULL 	;
+	double 	**betaMol_avg  	=NULL 	;
+	double 	**alphaRam  	=NULL 	;
+	double 	**betaRam   	=NULL 	;
+	double 	**alphaMol  	=NULL	;
+	double 	**alphaMol_avg 	=NULL	;
+	double  **prMol	   		=NULL 	;
+	double  **prMol_avg 	=NULL 	;
+	double  **pr2Mol	   	=NULL 	;
+	double  **pr2Mol_avg	=NULL 	;
 	double  *nMol 	   		=NULL	;
-	double  *prMol	   		=NULL 	;
-	double  *prMol_avg 		=NULL 	;
-	double  *pr2Mol	   		=NULL 	;
-	double  *pr2Mol_avg		=NULL 	;
 	double 	*zr		   		=NULL	;
 	double 	*z_asl     		=NULL	;
 	double 	*MOD	   		=NULL	;

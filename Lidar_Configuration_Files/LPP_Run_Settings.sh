@@ -11,28 +11,13 @@ L2="yes"
 
 # PATH_IN="/mnt/c/lidarData/Potenza/licel_raw/"
 # PATH_IN="/mnt/c/lidarData/Granada/20230214_nCh62/RS_20230214_0925/"
-# PATH_IN="/mnt/c/lidarData/Argentina/Pilar/2026/20260111/"
 
-# PATH_IN="/mnt/c/lidarData/SPU/20180718_biomass/measurements/"
-# PATH_IN="/mnt/c/lidarData/SPU/20210730/"
-# PATH_IN="/mnt/c/lidarData/SPU/2017/2017_09_04_dt/data/"
+# PATH_IN="/mnt/c/lidarData/Argentina/Pilar/2019_BB/20190930/data/"
 
-# BIOMASS BURNING PATHS
-PATH_IN="/mnt/c/lidarData/SPU/2020/20200926/data"
-# PATH_IN="/mnt/c/lidarData/SPU/2019/20190909/data/"
-# PATH_IN="/mnt/c/lidarData/SPU/2019/20190918/day/data/"
-# PATH_IN="/mnt/c/lidarData/SPU/2019/20191001/data/"
-# PATH_IN="/mnt/c/lidarData/SPU/2019/20191002/data/"
-# PATH_IN="/mnt/c/lidarData/SPU/2019/20191003/data/"
-# PATH_IN="/mnt/c/lidarData/SPU/2019/20191004/data/"
-# PATH_IN="/mnt/c/lidarData/SPU/2019/20191010/data/"
-# PATH_IN="/mnt/c/lidarData/SPU/2019/20191011/data/"
-
-# PATH_IN="/mnt/c/lidarData/SPU/2019/20191017/data/"
-
-# PATH_IN="/mnt/c/lidarData/SPU/2019/20190918/night/data/"
-# PATH_IN="/mnt/c/lidarData/SPU/2019/20190918/measurement_01/data/"
-# PATH_IN="/mnt/c/lidarData/SPU/2019/20190918/measurement_02/data/"
+PATH_IN="/mnt/c/lidarData/SPU/2020/20200619/data/"
+# PATH_IN="/mnt/c/lidarData/SPU/2020/20200708/data"
+# PATH_IN="/mnt/c/lidarData/SPU/2020/20200129/data"
+# PATH_IN="/mnt/c/lidarData/SPU/2020/20200925/data"
 
 # CONFIGURATION FILES
 # ! SIMULATIONS

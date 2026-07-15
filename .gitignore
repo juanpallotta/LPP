@@ -111,3 +111,5 @@ lidar_env/
 mac_setup.md
 to-do.md
 bulk_LPP/auto_prompt.md
+bulk_LPP/prompt_lpp_bulk.md
+compile_and_run.sh

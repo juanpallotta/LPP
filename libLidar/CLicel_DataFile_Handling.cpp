@@ -97,18 +97,18 @@ void CLicel_DataFile_Handling::read_Licel_Header_Line( FILE *fid, int header_lin
 					if ( strcmp( glbParam->siteName, "Sao Paul" ) ==0 )
 					{   // ONLY FOR SAO PAULO
 						sscanf( strLine_bkp, "%s %s %s %s %s %s %04d %lf %lf %lf ", strDump_1, strDump_2, glbParam->StartDate, 
-											glbParam->StartTime, glbParam->StopDate, glbParam->StopTime, &glbParam->siteASL, &glbParam->siteLat, 
-											&glbParam->siteLong, &glbParam->aZenith[glbParam->evSel] ) ;
+											glbParam->StartTime, glbParam->StopDate, glbParam->StopTime, &glbParam->siteASL, &glbParam->siteLong, 
+											&glbParam->siteLat, &glbParam->aZenith[glbParam->evSel] ) ;
 					}
 					else
 						sscanf( strLine_bkp, "%s %s %s %s %s %04d %lf %lf %lf ", strDump_1, glbParam->StartDate, glbParam->StartTime, glbParam->StopDate, 
-											glbParam->StopTime, &glbParam->siteASL, &glbParam->siteLat, &glbParam->siteLong, &glbParam->aZenith[glbParam->evSel] ) ;
+											glbParam->StopTime, &glbParam->siteASL, &glbParam->siteLong, &glbParam->siteLat, &glbParam->aZenith[glbParam->evSel] ) ;
 				}
 				else if ( nLineElements ==10 ) // LICEL NEW (IE. GRANADA/MEDELLIN)
 				{	// LAST VALUES= ZENITH AZIMUTH
 					sprintf( glbParam->inputDataFileFormat, "LICEL_FILE_NEW" ) ;
 					sscanf( strLine_bkp, "%s %s %s %s %s %04d %lf %lf %lf %lf ", strDump_1, glbParam->StartDate, glbParam->StartTime, 
-											glbParam->StopDate, glbParam->StopTime, &glbParam->siteASL, &glbParam->siteLat, &glbParam->siteLong, 
+											glbParam->StopDate, glbParam->StopTime, &glbParam->siteASL, &glbParam->siteLong, &glbParam->siteLat, 
 											&glbParam->aZenith[glbParam->evSel], &glbParam->aAzimuth[0] ) ;
 
 					// if ( strcmp( glbParam->siteName, "Medellin" ) ==0 )
@@ -118,7 +118,7 @@ void CLicel_DataFile_Handling::read_Licel_Header_Line( FILE *fid, int header_lin
 				{	// LAST VALUES= ZENITH AZIMUTH
 					sprintf( glbParam->inputDataFileFormat, "LICEL_FILE_NEW" ) ;
 					sscanf( strLine_bkp, "%s %s %s %s %s %04d %lf %lf %lf %lf %s", strDump_1, glbParam->StartDate, glbParam->StartTime, 
-											glbParam->StopDate, glbParam->StopTime, &glbParam->siteASL, &glbParam->siteLat, &glbParam->siteLong, 
+											glbParam->StopDate, glbParam->StopTime, &glbParam->siteASL, &glbParam->siteLong, &glbParam->siteLat, 
 											&glbParam->aZenith[glbParam->evSel], &glbParam->aAzimuth[0], strDump_2 ) ;
 
 					if ( strcmp( glbParam->siteName, "Medellin" ) ==0 )
@@ -128,8 +128,8 @@ void CLicel_DataFile_Handling::read_Licel_Header_Line( FILE *fid, int header_lin
 				{	// LAST VALUES: ZENITH AZIMUTH TEMPERATURE PRESSURE
 					sprintf( glbParam->inputDataFileFormat, "LICEL_FILE_RAYMETRICS" ) ;
 						sscanf( strLine_bkp, "%s %s %s %s %s %04d %lf %lf %lf %lf %lf %lf", glbParam->siteName, glbParam->StartDate, 
-												glbParam->StartTime, glbParam->StopDate, glbParam->StopTime, &glbParam->siteASL, &glbParam->siteLat,
-												&glbParam->siteLong, &glbParam->aZenith[glbParam->evSel], &glbParam->aAzimuth[0], &glbParam->temp_K_agl[0], 
+												glbParam->StartTime, glbParam->StopDate, glbParam->StopTime, &glbParam->siteASL, &glbParam->siteLong,
+												&glbParam->siteLat, &glbParam->aZenith[glbParam->evSel], &glbParam->aAzimuth[0], &glbParam->temp_K_agl[0], 
 												&glbParam->pres_Pa_agl[0] ) ;
 				}
 				else

@@ -5,7 +5,7 @@ ROOT_DIR="/Users/veronicacheaz/Downloads/job/IISTA"
 GET_RADIO_DIR="$ROOT_DIR/LPP-main/LPP_L1/GetRadiosounding"
 DATA_ROOT="$ROOT_DIR/Data/2020_Sao_Paulo_Dataset/data"
 OUTPUT_DIR="$ROOT_DIR/Data/Radiosonde"
-EXECUTE_SCRIPT="execute.sh"
+EXECUTE_SCRIPT="run_rad_wyoming.sh"
 STATION="83779"
 REGION="samer"
 DEFAULT_START_HOUR="00"
@@ -42,8 +42,8 @@ for date_dir in "$DATA_ROOT"/*/; do
 
     echo "\n=== Processing $folder_name ==="
     echo "Year: $year, Month: $month, Day: $day"
-    echo "Command: ./execute.sh -y $year -m $month -i $initial_date -e $end_date -r $REGION -s $STATION -o '$OUTPUT_DIR'"
-    ./execute.sh -y "$year" -m "$month" -i "$initial_date" -e "$end_date" -r "$REGION" -s "$STATION" -o "$OUTPUT_DIR"
+    echo "Command: ./${EXECUTE_SCRIPT} -y $year -m $month -i $initial_date -e $end_date -r $REGION -s $STATION -o '$OUTPUT_DIR'"
+    ./${EXECUTE_SCRIPT} -y "$year" -m "$month" -i "$initial_date" -e "$end_date" -r "$REGION" -s "$STATION" -o "$OUTPUT_DIR"
   else
     echo "Skipping non-date folder: $folder_name"
   fi

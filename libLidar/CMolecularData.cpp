@@ -4,8 +4,11 @@
  */
 
 #include "CMolecularData.hpp"
+#include "lidarDataTypes.hpp"
 #include "lidarMathFunc.hpp"
 #include "CNetCDF_Lidar.hpp"
+#include <cstdio>
+#include <map>
 
 CMolecularData::CMolecularData( strcGlobalParameters *glbParam )
 {
@@ -22,55 +25,229 @@ void CMolecularData::GetMem_dataMol( strcGlobalParameters *glbParam )
 		dataMol.nBins	  	 = (int)glbParam->nBins ;
 		dataMol.zr		  	 = (double*) new double [glbParam->nBins] ; memset( dataMol.zr	     	, 0, ( sizeof(double)*glbParam->nBins) ) ;
 		dataMol.z_asl	  	 = (double*) new double [glbParam->nBins] ; memset( dataMol.z_asl	 	, 0, ( sizeof(double)*glbParam->nBins) ) ;
-		dataMol.betaMol   	 = (double*) new double [glbParam->nBins] ; memset( dataMol.betaMol  	, 0, ( sizeof(double)*glbParam->nBins) ) ;
-		dataMol.alphaMol  	 = (double*) new double [glbParam->nBins] ; memset( dataMol.alphaMol 	, 0, ( sizeof(double)*glbParam->nBins) ) ;
-		dataMol.betaRam  	 = (double*) new double [glbParam->nBins] ; memset( dataMol.betaRam  	, 0, ( sizeof(double)*glbParam->nBins) ) ;
-		dataMol.betaMol_avg  = (double*) new double [glbParam->nBins] ; memset( dataMol.betaMol_avg , 0, ( sizeof(double)*glbParam->nBins) ) ;
-		dataMol.alphaMol_avg = (double*) new double [glbParam->nBins] ; memset( dataMol.alphaMol_avg, 0, ( sizeof(double)*glbParam->nBins) ) ;
 		dataMol.nMol  	  	 = (double*) new double [glbParam->nBins] ; memset( dataMol.nMol     	, 0, ( sizeof(double)*glbParam->nBins) ) ;
-		dataMol.prMol	  	 = (double*) new double [glbParam->nBins] ; memset( dataMol.prMol    	, 0, ( sizeof(double)*glbParam->nBins) ) ;
-		dataMol.prMol_avg 	 = (double*) new double [glbParam->nBins] ; memset( dataMol.prMol_avg	, 0, ( sizeof(double)*glbParam->nBins) ) ;
-		dataMol.pr2Mol	  	 = (double*) new double [glbParam->nBins] ; memset( dataMol.pr2Mol   	, 0, ( sizeof(double)*glbParam->nBins) ) ;
-		dataMol.pr2Mol_avg 	 = (double*) new double [glbParam->nBins] ; memset( dataMol.pr2Mol   	, 0, ( sizeof(double)*glbParam->nBins) ) ;
 		dataMol.zenith	  	 = 0 ;
 
+		int dim_sizes[2] ;
+		if (strcmp(glbParam->exeFile, "./lpp1") == 0)
+			dim_sizes[0] = (int)glbParam->nCh_to_process_L1 ;
+		else if (strcmp(glbParam->exeFile, "./lpp2") == 0)
+			dim_sizes[0] = (int)glbParam->nCh_to_process_L2 ;
+		glbParam->nCh_to_process = dim_sizes[0] ;
+		dim_sizes[1] = (int)glbParam->nBins ;
+
+		allocate_memory_matrix( (void*)&(dataMol.alphaMol)	   , 2, dim_sizes, "double" ) ;
+		allocate_memory_matrix( (void*)&(dataMol.betaMol )	   , 2, dim_sizes, "double" ) ;
+		allocate_memory_matrix( (void*)&(dataMol.betaRam )	   , 2, dim_sizes, "double" ) ;
+		allocate_memory_matrix( (void*)&(dataMol.betaMol_avg ) , 2, dim_sizes, "double" ) ;
+		allocate_memory_matrix( (void*)&(dataMol.alphaMol_avg ), 2, dim_sizes, "double" ) ;
+		allocate_memory_matrix( (void*)&(dataMol.prMol )	   , 2, dim_sizes, "double" ) ;
+		allocate_memory_matrix( (void*)&(dataMol.prMol_avg )   , 2, dim_sizes, "double" ) ;
+		allocate_memory_matrix( (void*)&(dataMol.pr2Mol )	   , 2, dim_sizes, "double" ) ;
+		allocate_memory_matrix( (void*)&(dataMol.pr2Mol_avg )  , 2, dim_sizes, "double" ) ;
+		
 		dataMol.tK	 = (double*) new double [glbParam->nBins] ; memset( dataMol.tK , 0, ( sizeof(double) * glbParam->nBins) ) ;
 		dataMol.pPa	 = (double*) new double [glbParam->nBins] ; memset( dataMol.pPa, 0, ( sizeof(double) * glbParam->nBins) ) ;
 
-		dataMol.last_Indx_Mol_Low  = (int**) new int* [glbParam->nEventsAVG] ;
-		dataMol.last_Indx_Mol_High = (int**) new int* [glbParam->nEventsAVG] ;
-		dataMol.last_Indx_Bkg_Low  = (int**) new int* [glbParam->nEventsAVG] ;
-		dataMol.last_Indx_Bkg_High = (int**) new int* [glbParam->nEventsAVG] ;
+		dim_sizes[0] = (int)glbParam->nEventsAVG	;
+		dim_sizes[1] = (int)glbParam->nCh 		;
+		allocate_memory_matrix( (void*)&(dataMol.last_Indx_Mol_Low) , 2, dim_sizes, "int" ) ;
+		allocate_memory_matrix( (void*)&(dataMol.last_Indx_Mol_High), 2, dim_sizes, "int" ) ;
+		allocate_memory_matrix( (void*)&(dataMol.last_Indx_Bkg_Low) , 2, dim_sizes, "int" ) ;
+		allocate_memory_matrix( (void*)&(dataMol.last_Indx_Bkg_High), 2, dim_sizes, "int" ) ;
+		allocate_memory_matrix( (void*)&(dataMol.last_Range_Mol_Low) , 2, dim_sizes, "double" ) ;
+		allocate_memory_matrix( (void*)&(dataMol.last_Range_Mol_High), 2, dim_sizes, "double" ) ;
+		allocate_memory_matrix( (void*)&(dataMol.last_Range_Bkg_Low) , 2, dim_sizes, "double" ) ;
+		allocate_memory_matrix( (void*)&(dataMol.last_Range_Bkg_High), 2, dim_sizes, "double" ) ;
+}
 
-		dataMol.last_Range_Mol_Low  = (double**) new double* [glbParam->nEventsAVG] ;
-		dataMol.last_Range_Mol_High = (double**) new double* [glbParam->nEventsAVG] ;
-		dataMol.last_Range_Bkg_Low  = (double**) new double* [glbParam->nEventsAVG] ;
-		dataMol.last_Range_Bkg_High = (double**) new double* [glbParam->nEventsAVG] ;	
-		for ( int e=0 ; e <glbParam->nEventsAVG ; e++ )
+void CMolecularData::Get_Radiosonde( strcGlobalParameters *glbParam )
+{
+	// Find the majority day timestamp (00:00:00 UTC of that day)
+	time_t majority_day_ts = 0 ;
+	int max_count = 0 ;
+	std::map<time_t, int> day_counts ;
+	for (int i = 0; i < glbParam->nEventsAVG; i++)
+	{
+		time_t ts = (time_t)glbParam->Raw_Data_Start_Time_AVG[i] ;
+		time_t day_ts = (ts / 86400) * 86400 ;
+		day_counts[day_ts]++ ;
+	}
+
+	for (auto const& val : day_counts)
+	{
+		if (val.second > max_count)
 		{
-			dataMol.last_Indx_Mol_Low [e]  = (int*) new int [glbParam->nCh] ;			memset( dataMol.last_Indx_Mol_Low [e] , 0, ( sizeof(int) * glbParam->nCh) ) ;
-			dataMol.last_Indx_Mol_High[e]  = (int*) new int [glbParam->nCh] ;			memset( dataMol.last_Indx_Mol_High[e] , 0, ( sizeof(int) * glbParam->nCh) ) ;
-			dataMol.last_Indx_Bkg_Low [e]  = (int*) new int [glbParam->nCh] ;			memset( dataMol.last_Indx_Bkg_Low [e] , 0, ( sizeof(int) * glbParam->nCh) ) ;
-			dataMol.last_Indx_Bkg_High[e]  = (int*) new int [glbParam->nCh] ;			memset( dataMol.last_Indx_Bkg_High[e] , 0, ( sizeof(int) * glbParam->nCh) ) ;
-
-			dataMol.last_Range_Mol_Low [e]  = (double*) new double [glbParam->nCh] ;	memset( dataMol.last_Range_Mol_Low [e] , 0, ( sizeof(double) * glbParam->nCh) ) ;	
-			dataMol.last_Range_Mol_High[e]  = (double*) new double [glbParam->nCh] ;	memset( dataMol.last_Range_Mol_High[e] , 0, ( sizeof(double) * glbParam->nCh) ) ;
-			dataMol.last_Range_Bkg_Low [e]  = (double*) new double [glbParam->nCh] ;	memset( dataMol.last_Range_Bkg_Low [e] , 0, ( sizeof(double) * glbParam->nCh) ) ;
-			dataMol.last_Range_Bkg_High[e]  = (double*) new double [glbParam->nCh] ;	memset( dataMol.last_Range_Bkg_High[e] , 0, ( sizeof(double) * glbParam->nCh) ) ;	
+			max_count = val.second ;
+			majority_day_ts = val.first ;
 		}
+	}
+
+	time_t t_start = majority_day_ts ;
+	struct tm tm_start ;
+	gmtime_r(&t_start, &tm_start) ;
+
+	time_t t_stop = majority_day_ts + 86400 ;
+	struct tm tm_stop ;
+	gmtime_r(&t_stop, &tm_stop) ;
+
+	char radFilePath[512] = {0} ;
+	ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"Path_To_Molecular_File", (const char*)"string", (char*)radFilePath, sizeof(radFilePath) ) ;
+
+	char radFileDir[512] = {0} ;
+	strcpy(radFileDir, radFilePath) ;
+	char *lastSlash = strrchr(radFileDir, '/') ;
+	if (lastSlash != NULL) 
+		*lastSlash = '\0' ;
+	else 
+		strcpy(radFileDir, "./radiosondes") ;
+
+	char python_path[512] ;
+	char script_path[512] ;
+	FILE *f_test = fopen("./GetRadiosounding/get_UWyoming_snd.py", "r") ;
+	if (f_test != NULL) 
+	{
+		fclose(f_test) ;
+		strcpy(python_path, "./GetRadiosounding/venv/bin/python") ;
+		strcpy(script_path, "./GetRadiosounding/get_UWyoming_snd.py") ;
+	} else 
+	{
+		strcpy(python_path, "./LPP_L1/GetRadiosounding/venv/bin/python") ;
+		strcpy(script_path, "./LPP_L1/GetRadiosounding/get_UWyoming_snd.py") ;
+	}
+
+	char cmd[4096] ;
+	sprintf(cmd, "%s %s -y %04d -m %02d -i %02d%02d -e %02d%02d -lat_long_lidar %lf %lf -o \"%s\"",
+			python_path,
+			script_path,
+			tm_start.tm_year + 1900,
+			tm_start.tm_mon + 1,
+			tm_start.tm_mday,
+			tm_start.tm_hour,
+			tm_stop.tm_mday,
+			tm_stop.tm_hour,
+			glbParam->siteLat,
+			glbParam->siteLong,
+			radFileDir) ;
+
+	printf("\nRunning radiosonde downloader:\n%s\n", cmd) ;
+	FILE *fp = popen(cmd, "r") ;
+	if (fp == NULL)
+	{
+		printf("Error opening pipe for radiosonde downloader!\n") ;
+	}
+	else
+	{
+		char buffer[1024] ;
+		while (fgets(buffer, sizeof(buffer), fp) != NULL)
+		{
+			printf("%s", buffer) ;
+			char *wrotePtr = strstr(buffer, "Successfully wrote '") ;
+			if (wrotePtr != NULL) 
+			{
+				char *startPath = wrotePtr + 20 ;
+				char *endPath = strstr(startPath, "'") ;
+				if (endPath != NULL) 
+				{
+					*endPath = '\0' ;
+					resolvedRadFilePath = startPath ;
+				}
+			}
+		}
+		pclose(fp) ;
+	}
+
+	if (resolvedRadFilePath.empty()) {
+		char default_file[512] ;
+		FILE *f_def_test = fopen("./MolData/US-StdA_DB_m_K_Pa_60km.csv", "r") ;
+		if (f_def_test != NULL) 
+		{
+			fclose(f_def_test) ;
+			strcpy(default_file, "./MolData/US-StdA_DB_m_K_Pa_60km.csv") ;
+		} else 
+			strcpy(default_file, "./LPP_L1/MolData/US-StdA_DB_m_K_Pa_60km.csv") ;
+		printf("\nWarning: Radiosonde download failed or no file saved. Falling back to default US Standard Atmosphere file: %s\n", default_file) ;
+		resolvedRadFilePath = default_file ;
+	}
 }
 
 // READ THE RADIOSONDE/MODEL DATA, FILL THE dataMol STRUCTURE AND TRANSFORM IT IN HIGH RESOLUTION
 void CMolecularData::Get_Mol_Data_L1( strcGlobalParameters *glbParam )
+{
+	char radFilePath[512] = {0} ;
+	ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"Path_To_Molecular_File", (const char*)"string", (char*)radFilePath, sizeof(radFilePath) ) ;
+	int len = strlen(radFilePath) ;
+	bool isCSV = false ;
+	if (len >= 4)
+	{
+		if (strcmp(&radFilePath[len - 4], ".csv") == 0)
+			isCSV = true ;
+	}
+	if (!isCSV)
+		Get_Radiosonde( (strcGlobalParameters*)glbParam ) ;
+
+	Read_Radiosonde_File( (strcGlobalParameters*)glbParam ) ;
+
+	dataMol.z_Mol_Max = round(RadSondeData.zLR[RadSondeData.nBinsLR-1]) ;
+
+	// search in the char* glbParam.Path_In if the string "holger" is found. If yes, then the data is from Holger Baars
+	if ( (strstr(glbParam->Path_File_In, "holger") != NULL) || (strstr(glbParam->Path_File_In, "lpp_sim") != NULL)  )
+	{
+		// printf("\nUSING A SIMPLER MOLECULAR MODEL SINCE A LIDAR SIGNAL SIMULATION IS USED.\n") ;
+		// GET RadSondeData.nLR, RadSondeData.alpha_mol AND RadSondeData.beta_mol IN THE SAME RESOLUTION OF 
+		// RadSondeData.pLR AND RadSondeData.tLR PASSED AS THE FIRST AND SECOND ARGUMENTS (LR=Low Resolution)
+		TemK_PresPa_to_N_Alpha_Beta_MOL_simple( (double*)RadSondeData.pLR, (double*)RadSondeData.tLR, (double)glbParam->iLambda[glbParam->indxWL_PDL1[0]],
+												(int)RadSondeData.nBinsLR, (double*)RadSondeData.nLR, (double*)RadSondeData.alpha_mol,
+												(double*)RadSondeData.beta_mol, (double*)&dataMol.LR_mol ) ;
+	}
+	else
+	{
+		double co2_ppmv = 392 ;
+		double wl_factor ;
+		ReadAnalysisParameter( (char*)glbParam->FILE_SOFT_CODED_VALUES, (const char*)"wl_factor", (const char*)"double", (double*)&wl_factor ) ;
+
+		for( int ch = 0 ; ch < glbParam->nCh_to_process_L1 ; ch++ ) // glbParam->nCh_to_process_L1 =1
+		{
+			// GET RadSondeData.nLR, RadSondeData.alpha_mol AND RadSondeData.beta_mol IN THE SAME RESOLUTION OF RadSondeData.pLR AND RadSondeData.tLR (LR=Low Resolution)
+			// printf("\nUSING A COMPLEX MOLECULAR MODEL SINCE A REAL LIDAR SIGNAL IS USED.\n") ;
+			TemK_PresPa_to_N_Alpha_Beta_MOL ( (double*)RadSondeData.pLR, (double*)RadSondeData.tLR, (double)(wl_factor*glbParam->iLambda[glbParam->indxWL_PDL1[ch]]*1e-9),
+											(double)co2_ppmv,	(int)RadSondeData.nBinsLR, (double*)RadSondeData.nLR, (double*)RadSondeData.alpha_mol,
+											(double*)RadSondeData.beta_mol, (double*)&dataMol.LR_mol ) ;
+		}
+	}
+// TILL HERE, THE PROFILES ARE IN LOW RESOLUTION (OR THE SAME RESOLUTION AS THE RADIOSOUND/MODEL)
+// FIRST: CHECK IF THE LOW RESOLUTION IS THE SAME AS THE LIDAR. IF YES, SO THERE IS NO NEED TO RESAMPLE AND JUST COPY THE RADIOSONDE DATA INTO dataMol. THIS IS WHAT IS DONE BY Fill_dataMol_L1_from_RadSondeData(). 
+// IF NOT, THEN I HAVE TO RESAMPLE THE PROFILES IN HIGH RESOLUTION (HR) AND IN THE SLANT PATH DEFINED BY THE ZENITHAL ANGLE dataMol.zenith
+
+// CHECK IF THE RADIOSONDE RESOLUTION IS THE SAME AS THE LIDAR. IF YES, SO THERE IS NO NEED TO RESAMPLE
+	if ( (RadSondeData.zLR[2] - RadSondeData.zLR[1] ) == glbParam->dr )
+		// FILL dataMol WHITHOUT RESAMPLING USING THE LINEAR FIT
+		Fill_dataMol_L1_from_RadSondeData( (strcGlobalParameters*)glbParam ) ;
+	else
+	{
+		glbParam->indxCh_to_process = 0 ;
+		// RESAMPLE dataMol IN HIGH RESOLUTION AND AT ZENITHAL ANGLE
+		Fill_dataMol_L1( (strcGlobalParameters*)glbParam ) ;
+		// RESAMPLE dataMol.pPa AND dataMol.tK IN HIGH RESOLUTION TO BE SAVED LATER
+		Tem_Pres_to_HR_Lin( ) ;
+	}
+		// printf( "\n\nGet_Mol_Data_L1() despues de Tem_Pres_to_HR() --> RadSondeData.tLR[0]= %lf \t dataMol.tK[0]= %lf \n", RadSondeData.tLR[0], dataMol.tK [0] ) ;
+}
+
+void CMolecularData::Read_Radiosonde_File( strcGlobalParameters *glbParam ) 
 {
 	char 	ch ;
 	int 	lines=0 ;
 	char 	lineaRad[100], strDump[100] ;
 
 	string radFile ;
-	char radFilePath[512] = {0} ;
-	ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"Path_To_Molecular_File", (const char*)"string", (char*)radFilePath, sizeof(radFilePath) ) ;
-	radFile.assign(radFilePath) ;
+	if ( !resolvedRadFilePath.empty() ) {
+		radFile = resolvedRadFilePath ;
+	} else {
+		char radFilePath[512] = {0} ;
+		ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"Path_To_Molecular_File", (const char*)"string", (char*)radFilePath, sizeof(radFilePath) ) ;
+		radFile.assign(radFilePath) ;
+	}
 
 	FILE *fid = fopen(radFile.c_str(), "r");
 	if ( fid == NULL )
@@ -113,7 +290,7 @@ void CMolecularData::Get_Mol_Data_L1( strcGlobalParameters *glbParam )
 			fgets(lineaRad, 100, fid) ;
 		}
 		else
-		{		
+		{
 			fgets(lineaRad, 100, fid) ;
 			sscanf(lineaRad, "%lf,%lf,%lf,%s", &rad_Data_file[0], &rad_Data_file[1], &rad_Data_file[2], strDump ) ;
 			RadSondeData.zLR[l-num_Header_Lines] = (double)rad_Data_file[indx_range] ;
@@ -131,97 +308,49 @@ void CMolecularData::Get_Mol_Data_L1( strcGlobalParameters *glbParam )
 	// printf( "\n\n Get_Mol_Data_L1: glbParam->temp_K_agl_AVG [0]= %lf\t glbParam->pres_Pa_agl_AVG [0]= %lf", glbParam->temp_K_agl_AVG[0], glbParam->pres_Pa_agl_AVG[0] ) ;
 	// printf( "\n\n Get_Mol_Data_L1: RadSondeData.pLR[1]= %lf\t RadSondeData.tLR[1]= %lf", RadSondeData.pLR[1], RadSondeData.tLR[1] ) ;
 	// printf( "\n Get_Mol_Data_L1: Range_column_index_in_File= %d \t Temp_column_index_in_File= %d \t Pres_column_index_in_File= %d", indx_range, indx_Temp, indx_Pres ) ;
-
-	dataMol.z_Mol_Max = round(RadSondeData.zLR[RadSondeData.nBinsLR-1]) ;
-
-	// search in the char* glbParam.Path_In if the string "holger" is found. If yes, then the data is from Holger Baars
-	if ( (strstr(glbParam->Path_File_In, "holger") != NULL) || (strstr(glbParam->Path_File_In, "lpp_sim") != NULL)  )
-	{
-		// printf("\nUSING A SIMPLER MOLECULAR MODEL SINCE A LIDAR SIGNAL SIMULATION IS USED.\n") ;
-		// GET RadSondeData.nLR, RadSondeData.alpha_mol AND RadSondeData.beta_mol IN THE SAME RESOLUTION OF 
-		// RadSondeData.pLR AND RadSondeData.tLR PASSED AS THE FIRST AND SECOND ARGUMENTS (LR=Low Resolution)
-		TemK_PresPa_to_N_Alpha_Beta_MOL_simple( (double*)RadSondeData.pLR, (double*)RadSondeData.tLR, (double)glbParam->iLambda[glbParam->indxWL_PDL1[0]],
-												(int)RadSondeData.nBinsLR, (double*)RadSondeData.nLR, (double*)RadSondeData.alpha_mol,
-												(double*)RadSondeData.beta_mol, (double*)&dataMol.LR_mol ) ;
-	}
-	else
-	{
-		double co2_ppmv = 392 ;
-		double wl_factor ;
-		ReadAnalysisParameter( (char*)glbParam->FILE_SOFT_CODED_VALUES, (const char*)"wl_factor", (const char*)"double", (double*)&wl_factor ) ;
-
-		// GET RadSondeData.nLR, RadSondeData.alpha_mol AND RadSondeData.beta_mol IN THE SAME RESOLUTION OF 
-		// RadSondeData.pLR AND RadSondeData.tLR PASSED AS THE FIRST AND SECOND ARGUMENTS (LR=Low Resolution)
-		// printf("\nUSING A COMPLEX MOLECULAR MODEL SINCE A REAL LIDAR SIGNAL IS USED.\n") ;
-		TemK_PresPa_to_N_Alpha_Beta_MOL ( (double*)RadSondeData.pLR, (double*)RadSondeData.tLR, (double)(wl_factor*glbParam->iLambda[glbParam->indxWL_PDL1[0]]*1e-9),
-										  (double)co2_ppmv,	(int)RadSondeData.nBinsLR, (double*)RadSondeData.nLR, (double*)RadSondeData.alpha_mol,
-										  (double*)RadSondeData.beta_mol, (double*)&dataMol.LR_mol ) ;
-		// TemK_PresPa_to_N_Alpha_Beta_MOL ( (double*)RadSondeData.pLR, (double*)RadSondeData.tLR, (double)glbParam->iLambda[glbParam->indxWL_PDL1[0]]*1e-9,
-		// 								  (double)co2_ppmv,	(int)RadSondeData.nBinsLR, (double*)RadSondeData.nLR, (double*)RadSondeData.alpha_mol,
-		// 								  (double*)RadSondeData.beta_mol, (double*)&dataMol.LR_mol ) ;
-	}
-
-// TILL HERE, THE PROFILES ARE IN LOW RESOLUTION (OR THE SAME RESOLUTION AS THE RADIOSOUND/MODEL)
-// FIRST: CHECK IF THE LOW RESOLUTION IS THE SAME AS THE LIDAR. IF YES, SO THERE IS NO NEED TO RESAMPLE.
-// IF NOT, THEN I HAVE TO RESAMPLE THE PROFILES IN HIGH RESOLUTION (HR) AND IN THE SLANT PATH DEFINED BY THE ZENITHAL ANGLE dataMol.zenith
-
-	// CHECK IF THE RADIOSONDE RESOLUTION IS THE SAME AS THE LIDAR. IF YES, SO THERE IS NO NEED TO RESAMPLE
-	//! VERIFICAR ESTO
-	if ( (RadSondeData.zLR[2] - RadSondeData.zLR[1] ) == glbParam->dr )
-		// FILL dataMol WHITHOUT RESAMPLING USING THE POLYNOMIAL FIT
-		Fill_dataMol_L1_from_RadSondeData( (strcGlobalParameters*)glbParam ) ;
-	else
-	{
-		// RESAMPLE dataMol IN HIGH RESOLUTION AND AT ZENITHAL ANGLE
-		Fill_dataMol_L1( (strcGlobalParameters*)glbParam ) ;
-
-		// RESAMPLE dataMol.pPa AND dataMol.tK IN HIGH RESOLUTION TO BE SAVED LATER
-		Tem_Pres_to_HR_Lin( ) ;
-	}
-		// printf( "\n\nGet_Mol_Data_L1() despues de Tem_Pres_to_HR() --> RadSondeData.tLR[0]= %lf \t dataMol.tK[0]= %lf \n", RadSondeData.tLR[0], dataMol.tK [0] ) ;
-
 	fclose(fid) ;
 }
 
 // FILL dataMol STRUCTURE FROM dataMol.tK AND dataMol.pPa ALREADY LOADED
 void CMolecularData::Get_Mol_Data_L2( strcGlobalParameters *glbParam, CNetCDF_Lidar *oNCL, int ncid_L1_Data )
 {
-	if ( glbParam->indxWL_PDL1[0] == glbParam->indxWL_PDL2[0] )
-    {
+	//! esto es una condicion particular, hacerlo cuando todo el nivel 2 funcione en multilongitud de onda
+	// if ( (glbParam->indxWL_PDL1[0] == glbParam->indxWL_PDL2[0]) && (glbParam->iLambda[glbParam->indxWL_PDL1[0]] == glbParam->iLambda[glbParam->indxWL_PDL2[0]]) )
+    // {
+	// 	int ncid_L1_MolData, retval ;
+	// 	if ( ( retval = nc_inq_grp_ncid( (int)ncid_L1_Data, (const char*)"Molecular_Data", (int*)&ncid_L1_MolData ) ) )
+	// 		ERR(retval);
+
+	// 	if (glbParam->iLambda[glbParam->indxWL_PDL1[0]] == 355)
+	// 	{
+	// 		oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"Molecular_Extinction_355nm" , (double*)&dataMol.alphaMol[0] ) ;
+	// 		oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"Molecular_Backscatter_355nm", (double*)&dataMol.betaMol [0] ) ;
+	// 	}
+	// 	else if (glbParam->iLambda[glbParam->indxWL_PDL1[0]] == 532)
+	// 	{
+	// 		oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"Molecular_Extinction_532nm" , (double*)&dataMol.alphaMol[0] ) ;
+	// 		oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"Molecular_Backscatter_532nm", (double*)&dataMol.betaMol [0] ) ;
+	// 	}
+	// 	else if (glbParam->iLambda[glbParam->indxWL_PDL1[0]] == 1064)
+	// 	{
+	// 		oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"Molecular_Extinction_1064nm" , (double*)&dataMol.alphaMol[0] ) ;
+	// 		oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"Molecular_Backscatter_1064nm", (double*)&dataMol.betaMol [0] ) ;
+	// 	}
+	// 	else
+	// 	{
+	// 		oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"Molecular_Extinction" , (double*)&dataMol.alphaMol[0] ) ;
+	// 		oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"Molecular_Backscatter", (double*)&dataMol.betaMol [0] ) ;
+	// 	}
+	// 	oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"prMol"    , (double*)&dataMol.prMol [0] ) ;
+	// 	oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"pr2Mol"   , (double*)&dataMol.pr2Mol[0] ) ;
+	// 	oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"LR_mol"   , (double*)&dataMol.LR_mol    ) ;
+	// }
+	// else
+	// { // GET THE MOLECULAR PROFILES AT THE L2 WAVELENGTH
 		int ncid_L1_MolData, retval ;
 		if ( ( retval = nc_inq_grp_ncid( (int)ncid_L1_Data, (const char*)"Molecular_Data", (int*)&ncid_L1_MolData ) ) )
 			ERR(retval);
 
-		if (glbParam->iLambda[glbParam->indxWL_PDL1[0]] == 355)
-		{
-			oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"Molecular_Extinction_355nm" , (double*)&dataMol.alphaMol[0] ) ;
-			oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"Molecular_Backscatter_355nm", (double*)&dataMol.betaMol [0] ) ;
-		}
-		else if (glbParam->iLambda[glbParam->indxWL_PDL1[0]] == 532)
-		{
-			oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"Molecular_Extinction_532nm" , (double*)&dataMol.alphaMol[0] ) ;
-			oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"Molecular_Backscatter_532nm", (double*)&dataMol.betaMol [0] ) ;
-		}
-		else if (glbParam->iLambda[glbParam->indxWL_PDL1[0]] == 1064)
-		{
-			oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"Molecular_Extinction_1064nm" , (double*)&dataMol.alphaMol[0] ) ;
-			oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"Molecular_Backscatter_1064nm", (double*)&dataMol.betaMol [0] ) ;
-		}
-		else
-		{
-			oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"Molecular_Extinction" , (double*)&dataMol.alphaMol[0] ) ;
-			oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"Molecular_Backscatter", (double*)&dataMol.betaMol [0] ) ;
-		}
-		oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"prMol"    , (double*)&dataMol.prMol [0] ) ;
-		oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"pr2Mol"   , (double*)&dataMol.pr2Mol[0] ) ;
-		oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"LR_mol"   , (double*)&dataMol.LR_mol    ) ;
-	}
-	else
-	{
-		int ncid_L1_MolData, retval ;
-		if ( ( retval = nc_inq_grp_ncid( (int)ncid_L1_Data, (const char*)"Molecular_Data", (int*)&ncid_L1_MolData ) ) )
-			ERR(retval);
-		
 		oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"N_mol"        , (double*)&dataMol.nMol[0] ) ;
 		oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"Temperature_K", (double*)&dataMol.tK  [0] ) ;
 		oNCL->ReadVar( (int)ncid_L1_MolData, (const char*)"Pressure_Pa"  , (double*)&dataMol.pPa [0] ) ;
@@ -231,15 +360,26 @@ void CMolecularData::Get_Mol_Data_L2( strcGlobalParameters *glbParam, CNetCDF_Li
 		double wl_factor ;
 		ReadAnalysisParameter( (char*)glbParam->FILE_SOFT_CODED_VALUES, (const char*)"wl_factor", (const char*)"double", (double*)&wl_factor ) ;
 
-		TemK_PresPa_to_N_Alpha_Beta_MOL ( (double*)dataMol.pPa, (double*)dataMol.tK, (double)(wl_factor*glbParam->iLambda[glbParam->indxWL_PDL2[0]]*1e-9),
-										  (double)co2_ppmv, (int)dataMol.nBins, (double*)dataMol.nMol, (double*)dataMol.alphaMol,
-										  (double*)dataMol.betaMol, (double*)&dataMol.LR_mol ) ;
+		for ( int indx_ch_proc=0 ; indx_ch_proc <glbParam->nCh_to_process_L2 ; indx_ch_proc++ )
+		{
+			glbParam->indxCh_to_process = indx_ch_proc ;
+			for ( int ch = 0 ; ch <glbParam->nCh ; ch++ )
+			{
+				if( ch == glbParam->indxWL_PDL2[glbParam->indxCh_to_process] )
+				{
 
-		Fill_dataMol_L2( (strcGlobalParameters*)glbParam ) ;
-	}
+					glbParam->chSel = ch ;
+					TemK_PresPa_to_N_Alpha_Beta_MOL ( (double*)dataMol.pPa, (double*)dataMol.tK, (double)(wl_factor*glbParam->iLambda[ch]*1e-9),
+													(double)co2_ppmv, (int)dataMol.nBins, (double*)dataMol.nMol,
+													(double*)dataMol.alphaMol[indx_ch_proc], (double*)dataMol.betaMol[indx_ch_proc], (double*)&dataMol.LR_mol ) ;
 
-	for (int i = 0; i < dataMol.nBins; i++)
-		dataMol.betaRam[i]  = (double) dataMol.nMol[i] * 1 ; // RAMAN BACKSCATTER
+					Fill_dataMol_L2( (strcGlobalParameters*)glbParam ) ;
+					// for (int j = 0; j < dataMol.nBins; j++)
+					// 	dataMol.betaRam[glbParam->chSel][j]  = (double) dataMol.nMol[j] * 1 ; // RAMAN BACKSCATTER
+				}
+			}
+		}
+	// }
 }
 
 void CMolecularData::Fill_dataMol_L2( strcGlobalParameters *glbParam )
@@ -256,46 +396,54 @@ void CMolecularData::Fill_dataMol_L2( strcGlobalParameters *glbParam )
 	// VALUES ASL
 	dataMol.nBins = glbParam->nBins ;
 	for ( int i=0 ; i < dataMol.nBins ; i++ )
-		dataMol.zr[i] = (double)(glbParam->siteASL + glbParam->r[i] * cos(dataMol.zenith *M_PI/180)) ; // zr = ASL
+		dataMol.zr[i] = (double)(glbParam->r[i] * cos(dataMol.zenith *M_PI/180)) ; // ARRAYS ARE ALREADY REFERENCED AGL
 	dataMol.dzr = (double)(dataMol.zr[1] - dataMol.zr[0]) ; // [m]
 	glbParam->dzr = dataMol.dzr ;
 
-	if ( dataMol.zenith != 0 )
+	if (glbParam->evSel > 0)
+	{  // ONLY RESAMPLE IN CASE OF HAVING DIFFERENT ZENITHAL ANGLE FROM THE PREVIOUS EVENT
+		if (glbParam->aZenithAVG[glbParam->evSel] != glbParam->aZenithAVG[glbParam->evSel-1])
+			Molecular_Profile_Resampled_Zenithal_Lin( (strcGlobalParameters*)glbParam ) ; // RE-SAMPLE THE dataMol.nMol, dataMol.alphaMol AND dataMol.betaMol PROFILE TO THE ZENITHAL ANGLE
+	}
+	else
+	{	// FIRST EVENT glbParam->evSel ==0
 		Molecular_Profile_Resampled_Zenithal_Lin( (strcGlobalParameters*)glbParam ) ; // RE-SAMPLE THE dataMol.nMol, dataMol.alphaMol AND dataMol.betaMol PROFILE TO THE ZENITHAL ANGLE
-
-	Elastic_Rayleigh_Lidar_Signal ( (double*)glbParam->r ) ;
+	}
+	Elastic_Rayleigh_Lidar_Signal 			( (strcGlobalParameters*)glbParam, (double*)glbParam->r ) ;
 }
 
 // FILL dataMol FROM LOW TO HIGH RESOLUTION AND ZENITHAL ANGLE
 void CMolecularData::Fill_dataMol_L1( strcGlobalParameters *glbParam )
 {
 	if ( glbParam->evSel <0 )
-		dataMol.zenith = (int)0 ;
+		dataMol.zenith = (double)0.0 ;
 	else
 	{
-		dataMol.zenith = (int)glbParam->aZenithAVG[glbParam->evSel] ;
-		if ( dataMol.zenith == -90 )
-			dataMol.zenith = (int) 0 ;
+		dataMol.zenith = (double)glbParam->aZenithAVG[glbParam->evSel] ;
+		if ( dataMol.zenith == -90.0 )
+			dataMol.zenith = (double) 0.0 ;
 	}
 
 	// VALUES FROM ASL
 	dataMol.nBins = glbParam->nBins ;
-	for ( int i=0 ; i < glbParam->nBins ; i++ )
+	for ( int i=0 ; i < glbParam->nBins ; i++ ) 
 		dataMol.zr[i] = (double)(glbParam->siteASL + glbParam->r[i] * cos(dataMol.zenith *M_PI/180)) ; // zr = ASL
 	dataMol.dzr = (double)(dataMol.zr[1] - dataMol.zr[0]) ; // [m]
 	glbParam->dzr = dataMol.dzr ;
 
-	// RESAMPLED RadSondeData.nLR, RadSondeData.alpha_mol y RadSondeData.beta_mol TO HIGH RESOLUTION: dataMol.nMol, dataMol.alphaMol AND dataMol.betaMol
-	// AND IN THE SLANT PATH DEFINED BY THE ZENITHAL ANGLE dataMol.zenith
-	// Mol_Low_To_High_Res_Spl( ) ;
-	Mol_Low_to_High_Res_Lin( ) ;
+	if (glbParam->evSel > 0)
+	{
+		if (glbParam->aZenithAVG[glbParam->evSel] != glbParam->aZenithAVG[glbParam->evSel-1])
+		{
+			// RESAMPLE dataMol.nMol, dataMol.alphaMol AND dataMol.betaMol IN THE SLANT PATH DEFINED BY THE ZENITHAL ANGLE dataMol.zenith
+			// AND THE RESOLUTION OF dataMol.dzr. This last step move the reference to AGL!!!
+			Molecular_Profile_Resampled_Zenithal_Lin( (strcGlobalParameters*)glbParam ) ; // RE-SAMPLE THE dataMol.nMol, dataMol.alphaMol AND dataMol.betaMol PROFILE TO THE ZENITHAL ANGLE
+		}
+	}
+	else	 // ONLY RESAMPLE IN CASE OF HAVING DIFFERENT ZENITHAL ANGLE FROM THE PREVIOUS EVENT
+		RadRes_to_LidarRes_and_Zenith( glbParam ) ;
 
-	// for ( i =0 ; i <glbParam->nBins ; i++ )
-	// 	dataMol.nMol[i] = RadSondeData.nHR[i] ;
-		// double N2_shift = 2331e2 ;
-		// double N2_XS_BS = 3.5e-34 * pow( ( (1/glbParam->iLambda)-N2_shift ), 4) / pow( (1e9/337.1-N2_shift), 4 ) ;
-
-	Elastic_Rayleigh_Lidar_Signal ( (double*)glbParam->r ) ;
+	Elastic_Rayleigh_Lidar_Signal ( (strcGlobalParameters*)glbParam, (double*)glbParam->r ) ;
 }
 
 void CMolecularData::Fill_dataMol_L1_from_RadSondeData( strcGlobalParameters *glbParam )
@@ -324,17 +472,17 @@ void CMolecularData::Fill_dataMol_L1_from_RadSondeData( strcGlobalParameters *gl
 	for ( int i =0 ; i <RadSondeData.nBinsLR ; i++ )
 	{
 		dataMol.nMol    [i] = (double) RadSondeData.nLR[i] 	     ;
-		dataMol.alphaMol[i] = (double) RadSondeData.alpha_mol[i] ;
-		dataMol.betaMol [i] = (double) RadSondeData.beta_mol[i]  ;
+		dataMol.alphaMol[glbParam->indxCh_to_process][i] = (double) RadSondeData.alpha_mol[i] ;
+		dataMol.betaMol [glbParam->indxCh_to_process][i] = (double) RadSondeData.beta_mol[i]  ;
 
 		dataMol.tK[i]  = (double) RadSondeData.tLR[i] ;
 		dataMol.pPa[i] = (double) RadSondeData.pLR[i] ;
 	}
 	for (int i =RadSondeData.nBinsLR ; i <dataMol.nBins ; i++ )
 	{
-		dataMol.nMol    [i] = (double) dataMol.nMol    [RadSondeData.nBinsLR-1] ;
-		dataMol.alphaMol[i] = (double) dataMol.alphaMol[RadSondeData.nBinsLR-1] ;
-		dataMol.betaMol [i] = (double) dataMol.betaMol [RadSondeData.nBinsLR-1] ;
+		dataMol.nMol    [i]    = (double) dataMol.nMol    [RadSondeData.nBinsLR-1] ;
+		dataMol.alphaMol[glbParam->indxCh_to_process][i] = (double) dataMol.alphaMol[glbParam->indxCh_to_process][RadSondeData.nBinsLR-1] ;
+		dataMol.betaMol [glbParam->indxCh_to_process][i] = (double) dataMol.betaMol [glbParam->indxCh_to_process][RadSondeData.nBinsLR-1] ;
 
 		dataMol.tK[i]  = (double) dataMol.tK [RadSondeData.nBinsLR-1] ;
 		dataMol.pPa[i] = (double) dataMol.pPa[RadSondeData.nBinsLR-1] ;
@@ -345,49 +493,49 @@ void CMolecularData::Fill_dataMol_L1_from_RadSondeData( strcGlobalParameters *gl
 		// double N2_shift = 2331e2 ;
 		// double N2_XS_BS = 3.5e-34 * pow( ( (1/glbParam->iLambda)-N2_shift ), 4) / pow( (1e9/337.1-N2_shift), 4 ) ;
 
-	Elastic_Rayleigh_Lidar_Signal ( (double*)glbParam->r ) ;
+	Elastic_Rayleigh_Lidar_Signal ( (strcGlobalParameters*)glbParam, (double*)glbParam->r ) ;
 }
 
-void CMolecularData::Fill_dataMol_L2_from_RadSondeData( strcGlobalParameters *glbParam )
-{
-	if ( glbParam->evSel <0 )
-		dataMol.zenith = (int)0 ;
-	else
-	{
-		dataMol.zenith = (int)glbParam->aZenithAVG[glbParam->evSel] ;
-		if ( dataMol.zenith == -90 )
-			dataMol.zenith = (int) 0 ;
-	}
+// void CMolecularData::Fill_dataMol_L2_from_RadSondeData( strcGlobalParameters *glbParam )
+// {
+// 	if ( glbParam->evSel <0 )
+// 		dataMol.zenith = (int)0 ;
+// 	else
+// 	{
+// 		dataMol.zenith = (int)glbParam->aZenithAVG[glbParam->evSel] ;
+// 		if ( dataMol.zenith == -90 )
+// 			dataMol.zenith = (int) 0 ;
+// 	}
 
-	// VALUES FROM ASL
-	dataMol.nBins = glbParam->nBins ;
-	for ( int i=0 ; i < glbParam->nBins ; i++ )
-		// dataMol.zr[i] = (double) glbParam->siteASL + glbParam->r[i] * cos(dataMol.zenith) ; // zr = ASL    *PI/180
-		dataMol.zr[i] = (double)(glbParam->siteASL + glbParam->r[i] * cos(dataMol.zenith *M_PI/180)) ; // zr = ASL
-	dataMol.dzr = (double)(dataMol.zr[1] - dataMol.zr[0]) ; // [m]
-	glbParam->dzr = dataMol.dzr ;
+// 	// VALUES FROM ASL
+// 	dataMol.nBins = glbParam->nBins ;
+// 	for ( int i=0 ; i < glbParam->nBins ; i++ )
+// 		// dataMol.zr[i] = (double) glbParam->siteASL + glbParam->r[i] * cos(dataMol.zenith) ; // zr = ASL    *PI/180
+// 		dataMol.zr[i] = (double)(glbParam->siteASL + glbParam->r[i] * cos(dataMol.zenith *M_PI/180)) ; // zr = ASL
+// 	dataMol.dzr = (double)(dataMol.zr[1] - dataMol.zr[0]) ; // [m]
+// 	glbParam->dzr = dataMol.dzr ;
 
-	// for ( int i =0 ; i <RadSondeData.nBinsLR ; i++ )
-	for ( int i =0 ; i <dataMol.nBins ; i++ )
-	{
-		dataMol.nMol    [i] = (double) RadSondeData.nHR[i] 	     ;
-		dataMol.alphaMol[i] = (double) RadSondeData.alpha_mol[i] ;
-		dataMol.betaMol [i] = (double) RadSondeData.beta_mol[i]  ;
-	}
-	// for (int i =RadSondeData.nBinsLR ; i <dataMol.nBins ; i++ )
-	// {
-	// 	dataMol.nMol    [i] = (double) dataMol.nMol    [RadSondeData.nBinsLR-1] ;
-	// 	dataMol.alphaMol[i] = (double) dataMol.alphaMol[RadSondeData.nBinsLR-1] ;
-	// 	dataMol.betaMol [i] = (double) dataMol.betaMol [RadSondeData.nBinsLR-1] ;
-	// }
+// 	// for ( int i =0 ; i <RadSondeData.nBinsLR ; i++ )
+// 	for ( int i =0 ; i <dataMol.nBins ; i++ )
+// 	{
+// 		dataMol.nMol    [i] = (double) RadSondeData.nHR[i] 	     ;
+// 		dataMol.alphaMol[i] = (double) RadSondeData.alpha_mol[i] ;
+// 		dataMol.betaMol [i] = (double) RadSondeData.beta_mol[i]  ;
+// 	}
+// 	// for (int i =RadSondeData.nBinsLR ; i <dataMol.nBins ; i++ )
+// 	// {
+// 	// 	dataMol.nMol    [i] = (double) dataMol.nMol    [RadSondeData.nBinsLR-1] ;
+// 	// 	dataMol.alphaMol[i] = (double) dataMol.alphaMol[RadSondeData.nBinsLR-1] ;
+// 	// 	dataMol.betaMol [i] = (double) dataMol.betaMol [RadSondeData.nBinsLR-1] ;
+// 	// }
 
-	// for ( i =0 ; i <glbParam->nBins ; i++ )
-	// 	dataMol.nMol[i] = RadSondeData.nHR[i] ;
-		// double N2_shift = 2331e2 ;
-		// double N2_XS_BS = 3.5e-34 * pow( ( (1/glbParam->iLambda)-N2_shift ), 4) / pow( (1e9/337.1-N2_shift), 4 ) ;
+// 	// for ( i =0 ; i <glbParam->nBins ; i++ )
+// 	// 	dataMol.nMol[i] = RadSondeData.nHR[i] ;
+// 		// double N2_shift = 2331e2 ;
+// 		// double N2_XS_BS = 3.5e-34 * pow( ( (1/glbParam->iLambda)-N2_shift ), 4) / pow( (1e9/337.1-N2_shift), 4 ) ;
 
-	Elastic_Rayleigh_Lidar_Signal ( (double*)glbParam->r ) ;
-}
+// 	Elastic_Rayleigh_Lidar_Signal ( (strcGlobalParameters*)glbParam, (double*)glbParam->r ) ;
+// }
 
 /*
 // FILL dataMol STRUCTURE IN HIGH RESOLUTION AND AT THE ZENITHAL ANGLE SELECTED.
@@ -445,21 +593,21 @@ void CMolecularData::Fill_dataMol_L2( strcGlobalParameters *glbParam )
 // 	Elastic_Rayleigh_Lidar_Signal ( (double*)glbParam->r ) ;
 // }
 
-void CMolecularData::Elastic_Rayleigh_Lidar_Signal ( double *r )
+void CMolecularData::Elastic_Rayleigh_Lidar_Signal ( strcGlobalParameters *glbParam, double *r )
 {
 	double *MOD = (double*) new double[ dataMol.nBins ] ;
 
-	cumtrapz( (r[1]-r[0]), dataMol.alphaMol, 0, dataMol.nBins-1, (double*)MOD ) ;
+	cumtrapz( (r[1]-r[0]), (double*)dataMol.alphaMol[glbParam->indxCh_to_process], 0, dataMol.nBins-1, (double*)MOD ) ;
 
 	for ( int b=0 ; b < dataMol.nBins  ; b++ )
 	{
-		dataMol.pr2Mol[b] 	= (double)  dataMol.betaMol[b] * exp( -2*MOD[b] ) ;
-		dataMol.prMol [b] 	= (double) ( dataMol.pr2Mol[b]/(r[b]*r[b]) ) ;
+		dataMol.pr2Mol[glbParam->indxCh_to_process][b] = (double)  dataMol.betaMol[glbParam->indxCh_to_process][b] * exp( -2*MOD[b] ) ;
+		dataMol.prMol [glbParam->indxCh_to_process][b] = (double) (dataMol.pr2Mol [glbParam->indxCh_to_process][b]/(r[b]*r[b]))   	  ;
 	}
-	// delete MOD ;
+	delete[] MOD ;
 }
 
-void CMolecularData::Mol_Low_To_High_Res_Spl( ) // USED IN lpp1.cpp
+void CMolecularData::Mol_Low_To_High_Res_Spl( strcGlobalParameters *glbParam ) // USED IN lpp1.cpp
 {
 	if ( RadSondeData.nBinsLR < 2 || dataMol.nBins < 1 )
 		return ;
@@ -506,13 +654,13 @@ void CMolecularData::Mol_Low_To_High_Res_Spl( ) // USED IN lpp1.cpp
 			z_query = zMaxLR ;
 
 		// Evaluate spline on normalized data, then denormalize
-		double nMol_norm    = evaluate_spline( spl_n		, RadSondeData.nBinsLR, z_query ) ;
+		double nMol_norm    = evaluate_spline ( spl_n		 , RadSondeData.nBinsLR, z_query ) ;
 		double alphaMol_norm = evaluate_spline( spl_alpha_mol, RadSondeData.nBinsLR, z_query ) ;
-		double betaMol_norm  = evaluate_spline( spl_beta_mol	, RadSondeData.nBinsLR, z_query ) ;
+		double betaMol_norm  = evaluate_spline( spl_beta_mol , RadSondeData.nBinsLR, z_query ) ;
 
-		dataMol.nMol    [i] = nMol_norm * norm_n ;
-		dataMol.alphaMol[i] = alphaMol_norm * norm_alpha ;
-		dataMol.betaMol [i] = betaMol_norm * norm_beta ;
+		dataMol.nMol    [i]    = nMol_norm * norm_n ;
+		dataMol.alphaMol[glbParam->indxCh_to_process][i] = alphaMol_norm * norm_alpha ;
+		dataMol.betaMol [glbParam->indxCh_to_process][i] = betaMol_norm * norm_beta ;
 	}
 
 	delete[] nLR_norm ;
@@ -524,7 +672,7 @@ void CMolecularData::Mol_Low_To_High_Res_Spl( ) // USED IN lpp1.cpp
 	free(spl_beta_mol)  ;
 }
 
-void CMolecularData::Mol_Low_to_High_Res_Lin( ) // USED IN lpp1.cpp - Linear interpolation version
+void CMolecularData::RadRes_to_LidarRes_and_Zenith( strcGlobalParameters *glbParam ) //!< USED ONLY IN lpp1.cpp - Linear interpolation version
 {
 	if ( RadSondeData.nBinsLR < 2 || dataMol.nBins < 1 )
 		return ;
@@ -533,20 +681,25 @@ void CMolecularData::Mol_Low_to_High_Res_Lin( ) // USED IN lpp1.cpp - Linear int
 	double zMinLR = RadSondeData.zLR[0] ;
 	double zMaxLR = RadSondeData.zLR[RadSondeData.nBinsLR - 1] ;
 
-	for ( int i = 0 ; i < dataMol.nBins ; i++ )
+	for ( int ch = 0 ; ch < glbParam->nCh_to_process ; ch++ )
 	{
-		double z_query = dataMol.zr[i] ;
+		for ( int i = 0 ; i < dataMol.nBins ; i++ )
+		{
+			double z_query = dataMol.zr[i] ;
 
-		// Clamp query point to valid interpolation bounds
-		if ( z_query < zMinLR )
-			z_query = zMinLR ;
-		else if ( z_query > zMaxLR )
-			z_query = zMaxLR ;
+			// Clamp query point to valid interpolation bounds
+			if ( z_query < zMinLR )
+				z_query = zMinLR ;
+			else if ( z_query > zMaxLR )
+				z_query = zMaxLR ;
 
-		int idx = 0;
-		dataMol.nMol    [i] = LinearInterpolation( RadSondeData.zLR, RadSondeData.nLR	   , RadSondeData.nBinsLR, z_query, &idx ) ;
-		dataMol.alphaMol[i] = LinearInterpolation( RadSondeData.zLR, RadSondeData.alpha_mol, RadSondeData.nBinsLR, z_query, &idx ) ;
-		dataMol.betaMol [i] = LinearInterpolation( RadSondeData.zLR, RadSondeData.beta_mol , RadSondeData.nBinsLR, z_query, &idx ) ;
+			int idx = 0;
+			dataMol.nMol    	[i] = LinearInterpolation( RadSondeData.zLR, RadSondeData.nLR	   , RadSondeData.nBinsLR, z_query, &idx ) ;
+			dataMol.alphaMol[ch][i] = LinearInterpolation( RadSondeData.zLR, RadSondeData.alpha_mol, RadSondeData.nBinsLR, z_query, &idx ) ;
+			dataMol.betaMol [ch][i] = LinearInterpolation( RadSondeData.zLR, RadSondeData.beta_mol , RadSondeData.nBinsLR, z_query, &idx ) ;
+			// dataMol.alphaMol[glbParam->chSel][i] = LinearInterpolation( RadSondeData.zLR, RadSondeData.alpha_mol, RadSondeData.nBinsLR, z_query, &idx ) ;
+			// dataMol.betaMol [glbParam->chSel][i] = LinearInterpolation( RadSondeData.zLR, RadSondeData.beta_mol , RadSondeData.nBinsLR, z_query, &idx ) ;
+		}
 	}
 }
 
@@ -598,28 +751,28 @@ void CMolecularData::Tem_Pres_to_HR_Lin() // USED IN lpp1.cpp
 // 	free(spl_p);
 // }
 
-void CMolecularData::Molecular_Profile_Resampled_Zenithal( strcGlobalParameters *glbParam ) // USED IN lpp2.cpp
-{
-	Spline *spl_n 	  = (Spline *)malloc(sizeof(Spline) * (dataMol.nBins - 1)) ;
-	Spline *spl_alpha = (Spline *)malloc(sizeof(Spline) * (dataMol.nBins - 1)) ;
-	Spline *spl_beta  = (Spline *)malloc(sizeof(Spline) * (dataMol.nBins - 1)) ;
+// void CMolecularData::Molecular_Profile_Resampled_Zenithal( strcGlobalParameters *glbParam ) // USED IN lpp2.cpp
+// {
+// 	Spline *spl_n 	  = (Spline *)malloc(sizeof(Spline) * (dataMol.nBins - 1)) ;
+// 	Spline *spl_alpha = (Spline *)malloc(sizeof(Spline) * (dataMol.nBins - 1)) ;
+// 	Spline *spl_beta  = (Spline *)malloc(sizeof(Spline) * (dataMol.nBins - 1)) ;
 
-	create_natural_cubic_spline(RadSondeData.zHR, RadSondeData.nHR		, dataMol.nBins, spl_n	  ) ;
-	create_natural_cubic_spline(RadSondeData.zHR, RadSondeData.alpha_mol, dataMol.nBins, spl_alpha ) ;
-	create_natural_cubic_spline(RadSondeData.zHR, RadSondeData.beta_mol , dataMol.nBins, spl_beta  ) ;
+// 	create_natural_cubic_spline(RadSondeData.zHR, RadSondeData.nHR		, dataMol.nBins, spl_n	  ) ;
+// 	create_natural_cubic_spline(RadSondeData.zHR, RadSondeData.alpha_mol, dataMol.nBins, spl_alpha ) ;
+// 	create_natural_cubic_spline(RadSondeData.zHR, RadSondeData.beta_mol , dataMol.nBins, spl_beta  ) ;
 
-	for (int i =0 ; i <dataMol.nBins ; i++ )
-	{
-		dataMol.nMol[i] 	= evaluate_spline( spl_n	, dataMol.nBins, dataMol.zr[i] );
-		dataMol.alphaMol[i] = evaluate_spline( spl_alpha, dataMol.nBins, dataMol.zr[i] );
-		dataMol.betaMol[i] 	= evaluate_spline( spl_beta , dataMol.nBins, dataMol.zr[i] );
-	}
-	free(spl_n)	    ;
-	free(spl_alpha) ;
-	free(spl_beta)  ;
-}
+// 	for (int i =0 ; i <dataMol.nBins ; i++ )
+// 	{
+// 		dataMol.nMol[i] 	= evaluate_spline( spl_n	, dataMol.nBins, dataMol.zr[i] );
+// 		dataMol.alphaMol[i] = evaluate_spline( spl_alpha, dataMol.nBins, dataMol.zr[i] );
+// 		dataMol.betaMol[i] 	= evaluate_spline( spl_beta , dataMol.nBins, dataMol.zr[i] );
+// 	}
+// 	free(spl_n)	    ;
+// 	free(spl_alpha) ;
+// 	free(spl_beta)  ;
+// }
 
-void CMolecularData::Molecular_Profile_Resampled_Zenithal_Lin( strcGlobalParameters *glbParam ) // USED IN lpp2.cpp
+void CMolecularData::Molecular_Profile_Resampled_Zenithal_Lin( strcGlobalParameters *glbParam ) // USED IN lpp1.cpp AND lpp2.cpp
 {
 	// Linear resampling along zenithal path using the existing LinearInterpolation
 	if ( dataMol.nBins < 2 )
@@ -629,11 +782,12 @@ void CMolecularData::Molecular_Profile_Resampled_Zenithal_Lin( strcGlobalParamet
 	double *src_n = (double*) new double [dataMol.nBins];
 	double *src_a = (double*) new double [dataMol.nBins];
 	double *src_b = (double*) new double [dataMol.nBins];
+
 	for (int j = 0; j < dataMol.nBins; j++)
 	{
 		src_n[j] = dataMol.nMol[j];
-		src_a[j] = dataMol.alphaMol[j];
-		src_b[j] = dataMol.betaMol[j];
+		src_a[j] = ((double**)dataMol.alphaMol)[glbParam->indxCh_to_process][j];
+		src_b[j] = ((double**)dataMol.betaMol) [glbParam->indxCh_to_process][j];
 	}
 
 	int idx_n = 0, idx_a = 0, idx_b = 0;
@@ -641,9 +795,9 @@ void CMolecularData::Molecular_Profile_Resampled_Zenithal_Lin( strcGlobalParamet
 	{
 		double zq = dataMol.zr[i];
 
-		dataMol.nMol[i]     = LinearInterpolation(glbParam->r, src_n, dataMol.nBins, zq, &idx_n);
-		dataMol.alphaMol[i] = LinearInterpolation(glbParam->r, src_a, dataMol.nBins, zq, &idx_a);
-		dataMol.betaMol[i]  = LinearInterpolation(glbParam->r, src_b, dataMol.nBins, zq, &idx_b);
+		   		   dataMol.nMol                                  [i] = LinearInterpolation(glbParam->r, src_n, dataMol.nBins, zq, &idx_n) ;
+		((double**)dataMol.alphaMol)[glbParam->indxCh_to_process][i] = LinearInterpolation(glbParam->r, src_a, dataMol.nBins, zq, &idx_a) ;
+		((double**)dataMol.betaMol) [glbParam->indxCh_to_process][i] = LinearInterpolation(glbParam->r, src_b, dataMol.nBins, zq, &idx_b) ;
 	}
 
 	delete[] src_n;
@@ -651,26 +805,26 @@ void CMolecularData::Molecular_Profile_Resampled_Zenithal_Lin( strcGlobalParamet
 	delete[] src_b;
 }
 
-void CMolecularData::Molecular_Profile_Resampled_Zenithal_v1( strcGlobalParameters *glbParam ) // USED IN lpp2.cpp
-{
-	Spline *spl_n 	  = (Spline *)malloc(sizeof(Spline) * (dataMol.nBins - 1)) ;
-	Spline *spl_alpha = (Spline *)malloc(sizeof(Spline) * (dataMol.nBins - 1)) ;
-	Spline *spl_beta  = (Spline *)malloc(sizeof(Spline) * (dataMol.nBins - 1)) ;
+// void CMolecularData::Molecular_Profile_Resampled_Zenithal_v1( strcGlobalParameters *glbParam ) // USED IN lpp2.cpp
+// {
+// 	Spline *spl_n 	  = (Spline *)malloc(sizeof(Spline) * (dataMol.nBins - 1)) ;
+// 	Spline *spl_alpha = (Spline *)malloc(sizeof(Spline) * (dataMol.nBins - 1)) ;
+// 	Spline *spl_beta  = (Spline *)malloc(sizeof(Spline) * (dataMol.nBins - 1)) ;
 
-	create_natural_cubic_spline(glbParam->r, dataMol.nMol	 , dataMol.nBins, spl_n	    ) ;
-	create_natural_cubic_spline(glbParam->r, dataMol.alphaMol, dataMol.nBins, spl_alpha ) ;
-	create_natural_cubic_spline(glbParam->r, dataMol.betaMol , dataMol.nBins, spl_beta  ) ;
+// 	create_natural_cubic_spline(glbParam->r, dataMol.nMol	 , dataMol.nBins, spl_n	    ) ;
+// 	create_natural_cubic_spline(glbParam->r, dataMol.alphaMol, dataMol.nBins, spl_alpha ) ;
+// 	create_natural_cubic_spline(glbParam->r, dataMol.betaMol , dataMol.nBins, spl_beta  ) ;
 
-	for (int i =0 ; i <dataMol.nBins ; i++ )
-	{
-		dataMol.nMol[i] 	= evaluate_spline( spl_n	, dataMol.nBins, dataMol.zr[i] );
-		dataMol.alphaMol[i] = evaluate_spline( spl_alpha, dataMol.nBins, dataMol.zr[i] );
-		dataMol.betaMol[i] 	= evaluate_spline( spl_beta , dataMol.nBins, dataMol.zr[i] );
-	}
-	free(spl_n)	    ;
-	free(spl_alpha) ;
-	free(spl_beta)  ;
-}
+// 	for (int i =0 ; i <dataMol.nBins ; i++ )
+// 	{
+// 		dataMol.nMol[i] 	= evaluate_spline( spl_n	, dataMol.nBins, dataMol.zr[i] );
+// 		dataMol.alphaMol[i] = evaluate_spline( spl_alpha, dataMol.nBins, dataMol.zr[i] );
+// 		dataMol.betaMol[i] 	= evaluate_spline( spl_beta , dataMol.nBins, dataMol.zr[i] );
+// 	}
+// 	free(spl_n)	    ;
+// 	free(spl_alpha) ;
+// 	free(spl_beta)  ;
+// }
 
 void CMolecularData::TemK_PresPa_to_N_Alpha_Beta_MOL ( double *pres_PA, double *temp_K, double lambda_m, double co2_ppmv, int nBins, double *N_mol, double *alpha_mol, double *beta_mol, double *LR_mol )
 {

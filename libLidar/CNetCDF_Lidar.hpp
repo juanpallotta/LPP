@@ -49,6 +49,8 @@ class CNetCDF_Lidar
 		void Set_LALINET_Units_L0( int, int* ) ;
 		void Set_LALINET_Units_L1( int, int* ) ;
 		void Set_LALINET_Units_L2( int, int* ) ;
+		void Add_AERONET_to_NETCDF( char*, strcGlobalParameters*, CDataLevel_2* ) ;
+		void Add_Angstrom_to_NETCDF( char*, strcGlobalParameters*, CDataLevel_2* ) ;
 		void ReadVar( int, const char*, void* ) ;
 		void Read_Bkg_Noise( int, strcGlobalParameters*, int, double** ) ;
 		void Read_Overlap( int, strcGlobalParameters*, int, double** ) ;

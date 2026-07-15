@@ -19,11 +19,15 @@ class CDataLevel_2
 		~CDataLevel_2()  					  ;
 		void 	FernaldInversion( strcGlobalParameters*, strcMolecularData* 					) ;
 		void 	FernaldInversion( double*, strcMolecularData *, strcGlobalParameters *	 		) ;
+		void 	FernaldInversion_PreProcessing( strcGlobalParameters*, strcMolecularData* 		) ;
+		int 	AngstromProfiles( strcGlobalParameters* 										) ;
 		void 	Raman_Inversion ( strcGlobalParameters*, strcMolecularData* 					) ;
-		void 	Find_Ref_Range    (strcGlobalParameters*								  		) ;
+		void 	Find_Best_LR    ( strcGlobalParameters* 										) ;
+		void 	Find_Ref_Range  (strcGlobalParameters*										    ) ;
 		// void 	Find_Ref_Range_v1 (strcGlobalParameters*, strcMolecularData *					) ;
 
-		void  	GetMemStrcErrorSigSet( strcErrorSignalSet*, int, int ) 						 ;
+		void 	AllocateMemory_L2( strcGlobalParameters* ) 						   ;
+		void  	GetMemStrcErrorSigSet( strcErrorSignalSet*, int, int ) 			   ;
 		void 	MonteCarloRandomError( strcGlobalParameters*, strcMolecularData* ) ;
 		// void 	MonteCarloSystematicError	( double*,          strcGlobalParameters*, strcMolecularData*, strcIndexMol*, strcFernaldInversion*, strcErrorSignalSet* ) ;
 		void 	GetErrSetParam				( char*, int, int, double, strcErrorSignalSet* ) ;
@@ -34,11 +38,16 @@ class CDataLevel_2
 		int 	Check_AERONET_Data   ( char* 				 ) ;
 
 		CLidar_Operations 	*oLOp 					;
-	    double  ***alpha_Aer = nullptr			    ;
-	    double  ***beta_Aer  = nullptr				;
-		double  **Ki_Fernald = nullptr				;
-	    double  **alpha_Aer_synergy = nullptr		;
-	    double  **beta_Aer_synergy  = nullptr		;
+	    double  ****alpha_Aer = nullptr			    ;
+	    double  ****beta_Aer  = nullptr				;
+		double  ***Ki_Fernald = nullptr				;
+	    double  ***alpha_Aer_synergy = nullptr		;
+	    double  ***beta_Aer_synergy  = nullptr		;
+		double  *CofM = nullptr						;
+		double  **AngstromExp_355_532 = nullptr		;
+		double  ***AOD_LR = nullptr					;
+		double	**LR_inv = nullptr					;
+		double	**AOD_inv= nullptr					;
 		double  ***pr2 = nullptr					;
 		double  ***data_File_L0    = nullptr, ***data_File_L2 = nullptr   ;
 		int		*Start_Time_AVG_L2 = nullptr, *Stop_Time_AVG_L2 = nullptr ;
@@ -47,8 +56,7 @@ class CDataLevel_2
 		double  dzr = 0									;
 		double  LRM = 0									;	
 		double  *LR = nullptr							;
-		int		LR_loop_Max = 0							;	
-		double  **AOD_LR = nullptr						;
+		int		LR_loop_Max = 1							;	
 		char	*aeronet_file = nullptr					;
 		char	*aeronet_data_level = nullptr			;
 		char	*aeronet_path = nullptr					;
@@ -57,14 +65,12 @@ class CDataLevel_2
 		int 	indxInitSig = 0, indxEndSig = 0, *indxRef_Fernald = nullptr;
 		double  R_ref = 0								;
 
-		double 	*AOD_Lidar_Time = nullptr				;
-		double 	*Angs_Lidar_Time= nullptr				;
-		double 	*AERONET_AOD 	= nullptr				;
-		double 	*AERONET_Angs 	= nullptr				;
+		double 	**AOD_Lidar_Time = nullptr				;
+		double 	**Angs_Lidar_Time= nullptr				;
+		double 	**AERONET_AOD 	= nullptr				;
+		double 	**AERONET_Angs 	= nullptr				;
 		int		*AERONET_time	= nullptr				;
 		int		i_Num_AERONET_data = 0					;
-		double	*LR_inv			= nullptr				;
-		double	*AOD_inv		= nullptr				;
 
 		double 	pr2_Ref = 0;
 		int 	avg_Half_Points_Fernald_Ref = 0;
@@ -80,6 +86,9 @@ class CDataLevel_2
 		double 	*betaT = nullptr;
 		double  *betaMol_Fit = nullptr;
 		double 	*intAlphaMol_Ref_r = nullptr  ;
+
+		strcErrorSignalSet 	errSigSet ;
+		int					MonteCarlo_N_SigSet_Err ;
 
 		int		indxMin_absDiff = 0;
 		double  minDiff = 0		;

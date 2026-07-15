@@ -2,9 +2,14 @@
 # ==============================================================================
 # Lidar Processing Pipeline (LPP) Analysis Runner v1.0
 # ==============================================================================
-# Refactored script to execute every module of the LPP software.
-# Outputs are formatted with beautiful, clear terminal styled messages.
 # ==============================================================================
+
+clear
+
+# -- LOGO --
+LOGO="H4sICFqaQ2oCA2xvZ29fNzUudHh0AO2aTQ6CMBBG971CNz1CBZuY9Cg9A3dg4Rk4oCeRBYoiEApIdOYR3UyexZn5+PoTnHM2lZdYRB9PoYxFCNWtudrkq73ibtFlRv6ITefhiPXonf4ZpDorq9ONUXjfftvPQId9vBv7FaxHwb3iGTd8PCE0eFGDnz9ZX/MpkCYc/qDhbC5j+lVRFUB14HETOGspDAcQMN+ZNq8uF3vdznH8TnjyxPGrTfLpz+gwCrFbesV9RdVyD6r0NhZVo2pUjapR9U9tw1SLeNWLAUIl/7WXKrQqaX5Bz6YeEBAQUMgcaiYmUSoICAgI+LnrMLoPkAABdRvAmwkoOFIka7Ima9VZS0xy/roDNkQABLI3AAA="
+echo -e "$(echo "$LOGO" | base64 -d | gunzip)"
+echo ""
 
 # ANSI Color Codes
 CLR_RESET="\033[0m"
@@ -71,10 +76,10 @@ PATH_TO_LPP="$(pwd)/"
 print_info "LPP Root: $PATH_TO_LPP"
 
 # Find paths to modules with fallbacks/checks
-L0_SRC=$(find . -name lpp0.cpp -print -quit)
-L1_SRC=$(find . -name lpp1.cpp -print -quit)
-L2_SRC=$(find . -name lpp2.cpp -print -quit)
-PLOT_SRC=$(find .. -name plot_LPP.py -print -quit)
+L0_SRC=$(find . -name lpp0.cpp -print | head -n 1)
+L1_SRC=$(find . -name lpp1.cpp -print | head -n 1)
+L2_SRC=$(find . -name lpp2.cpp -print | head -n 1)
+PLOT_SRC=$(find .. -name plot_LPP.py -print | head -n 1)
 
 if [ -n "$L0_SRC" ]; then
     PATH_TO_L0="$(dirname "$(realpath "$L0_SRC")")/"
@@ -180,6 +185,24 @@ for paths_In in $PATH_IN_LIST; do
         echo -e "${CLR_BOLD}────────────────────────────────────────────────────────────────────${CLR_RESET}"
         
         # Setup specific file output names depending on inputs
+        # Extract date from path if it matches /YYYYMMDD/data/ or ends with /YYYYMMDD/data
+        ANALYZED_DATE=""
+        if [[ "$paths_In" =~ /([0-9]{8})/data(/|$) ]]; then
+            ANALYZED_DATE="${BASH_REMATCH[1]}"
+        fi
+
+        get_output_filename() {
+            local input_file="$1"
+            local suffix="$2"
+            local base=$(basename "$input_file")
+            local dir=$(dirname "$input_file")
+            local base_no_ext="${base%.*}"
+            if [ -n "$ANALYZED_DATE" ] && [[ "$base_no_ext" == data* ]]; then
+                base_no_ext="${base_no_ext/#data/$ANALYZED_DATE}"
+            fi
+            echo "${dir}/${base_no_ext}${suffix}"
+        }
+
         if [[ "$(lower "$L0")" == "yes" ]]; then
             PATH_IN_L0="${paths_In}/"
             PATH_LPP_OUT="${PATH_IN_L0}LPP_OUT/"
@@ -187,26 +210,31 @@ for paths_In in $PATH_IN_LIST; do
             print_info "Creating output directory: $PATH_LPP_OUT"
             mkdir -p "$PATH_LPP_OUT"
             
-            PATH_FILE_OUT_L0="${PATH_LPP_OUT}$(basename "$paths_In")_L0.nc"
+            base_name=$(basename "$paths_In")
+            if [ -n "$ANALYZED_DATE" ] && [ "$base_name" = "data" ]; then
+                base_name="$ANALYZED_DATE"
+            fi
+            
+            PATH_FILE_OUT_L0="${PATH_LPP_OUT}${base_name}_L0.nc"
             PATH_FILE_IN_L1="$PATH_FILE_OUT_L0"
-            PATH_FILE_OUT_L1="${PATH_FILE_IN_L1%.*}_L1.nc"
+            PATH_FILE_OUT_L1=$(get_output_filename "$PATH_FILE_IN_L1" "_L1.nc")
             PATH_FILE_OUT_L1_CLOUD_DATA="${PATH_FILE_OUT_L1%.*}_CLOUD_DATA.dat"
             PATH_FILE_IN_L2="$PATH_FILE_OUT_L1"
-            PATH_FILE_OUT_L2="${PATH_FILE_IN_L2%.*}_L2.nc"
+            PATH_FILE_OUT_L2=$(get_output_filename "$PATH_FILE_IN_L2" "_L2.nc")
         else
             if [[ "$(lower "$L1")" == "yes" ]]; then
                 PATH_FILE_IN_L1="$paths_In"
-                PATH_FILE_OUT_L1="${paths_In%.*}_L1.nc"
+                PATH_FILE_OUT_L1=$(get_output_filename "$PATH_FILE_IN_L1" "_L1.nc")
                 PATH_FILE_OUT_L1_CLOUD_DATA="${PATH_FILE_OUT_L1%.*}_CLOUD_DATA.dat"
                 
                 if [[ "$(lower "$L2")" == "yes" ]]; then
                     PATH_FILE_IN_L2="$PATH_FILE_OUT_L1"
-                    PATH_FILE_OUT_L2="${PATH_FILE_IN_L2%.*}_L2.nc"
+                    PATH_FILE_OUT_L2=$(get_output_filename "$PATH_FILE_IN_L2" "_L2.nc")
                 fi
             else
                 if [[ "$(lower "$L2")" == "yes" ]]; then
                     PATH_FILE_IN_L2="$paths_In"
-                    PATH_FILE_OUT_L2="${PATH_FILE_IN_L2%.*}_L2.nc"
+                    PATH_FILE_OUT_L2=$(get_output_filename "$PATH_FILE_IN_L2" "_L2.nc")
                 fi
             fi
         fi
@@ -305,8 +333,8 @@ for paths_In in $PATH_IN_LIST; do
                     PLOT_OUT_DIR="$(dirname "$PATH_FILE_OUT")"
                 fi
                 
-                print_info "Command: $PYTHON_CMD \"$PATH_FILE_TO_LPP_PLOT\" \"$PATH_FILE_OUT\" \"$PLOT_OUT_DIR\" 0"
-                $PYTHON_CMD "$PATH_FILE_TO_LPP_PLOT" "$PATH_FILE_OUT" "$PLOT_OUT_DIR" 0
+                print_info "Command: $PYTHON_CMD \"$PATH_FILE_TO_LPP_PLOT\" \"$PATH_FILE_OUT\" \"$PLOT_OUT_DIR\""
+                $PYTHON_CMD "$PATH_FILE_TO_LPP_PLOT" "$PATH_FILE_OUT" "$PLOT_OUT_DIR"
                 
                 if [ $? -eq 0 ]; then
                     print_success "Plots generated successfully."

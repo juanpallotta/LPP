@@ -1,5 +1,5 @@
- Simulation Date (CCYYMMDD): 20260526
- Simulation Time (HHMMSS.S): 131106.134
+ Simulation Date (CCYYMMDD): 20260625
+ Simulation Time (HHMMSS.S): 170536.308
  NOTICE metini: MODEL_ID not AWRF in data (kg,kt)           1           1
  Setting DREC(KG,KT)%WVERT=.FALSE. to use default vertical interpolation!
  

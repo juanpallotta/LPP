@@ -6,6 +6,24 @@ These instructions guide you through installing HYSPLIT and the necessary Python
 
 The HYSPLIT model requires registration with NOAA Air Resources Laboratory (ARL) for downloading the software, even for trajectory modeling.
 
+
+**Linux prerequisites for Cartopy**
+
+On Linux, `cartopy` often needs GEOS/PROJ system libraries before it can be built or installed. Install these packages first if you are using Debian/Ubuntu:
+
+```bash
+sudo apt update
+sudo apt install -y build-essential python3-dev pkg-config libproj-dev proj-data proj-bin libgeos-dev
+```
+
+desde aca se baja mas facil, solo se pone el mail como firma de aceptacion de lso terminos y condiciones
+https://www.ready.noaa.gov/HYSPLIT_linuxtrial.php
+
+luego se tiene el link para bajar
+
+
+
+
 1. Go to the [HYSPLIT Registration Page](https://www.ready.noaa.gov/HYSPLIT_register.php).
 2. Complete the registration form. You must have a formal affiliation with an institution engaged in atmospheric sciences (government, commercial, educational, or non-profit), or be sponsored by an existing registered user.
 3. Once approved (this may take a few days), you will receive an email with download instructions and credentials.
