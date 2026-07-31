@@ -386,7 +386,10 @@ struct strcErrorSignalSet
 
 	double 	**alphaAer_ErrSet ;
 	double 	*alphaAer_meanErrSet ;
-	double 	*alphaAer_stdErrSet ;
+	double 	*alphaAer_stdErrSet  ;
+	double 	**betaAer_ErrSet 	 ;
+	double 	*betaAer_meanErrSet  ;
+	double 	*betaAer_stdErrSet   ;
 
 	double 	**VAODr_ErrSet	   	 ;
 	double 	*VAODr_meanErrSet 	 ;

@@ -12,10 +12,10 @@ L2="yes"
 # PATH_IN="/mnt/c/lidarData/Potenza/licel_raw/"
 # PATH_IN="/mnt/c/lidarData/Granada/20230214_nCh62/RS_20230214_0925/"
 
-# PATH_IN="/mnt/c/lidarData/Argentina/Pilar/2019_BB/20190930/data/"
+# PATH_IN="/mnt/c/lidarData/Argentina/Pilar/2019_BB/20190902/data/"
 
-PATH_IN="/mnt/c/lidarData/SPU/2020/20200619/data/"
-# PATH_IN="/mnt/c/lidarData/SPU/2020/20200708/data"
+# PATH_IN="/mnt/c/lidarData/SPU/2020/20200619/data/"
+PATH_IN="/mnt/c/lidarData/SPU/2020/20200721/data"
 # PATH_IN="/mnt/c/lidarData/SPU/2020/20200129/data"
 # PATH_IN="/mnt/c/lidarData/SPU/2020/20200925/data"
 

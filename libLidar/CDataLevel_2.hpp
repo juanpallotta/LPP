@@ -17,13 +17,13 @@ class CDataLevel_2
 	public:
 		CDataLevel_2( strcGlobalParameters* ) ;
 		~CDataLevel_2()  					  ;
-		void 	FernaldInversion( strcGlobalParameters*, strcMolecularData* 					) ;
-		void 	FernaldInversion( double*, strcMolecularData *, strcGlobalParameters *	 		) ;
-		void 	FernaldInversion_PreProcessing( strcGlobalParameters*, strcMolecularData* 		) ;
-		int 	AngstromProfiles( strcGlobalParameters* 										) ;
-		void 	Raman_Inversion ( strcGlobalParameters*, strcMolecularData* 					) ;
-		void 	Find_Best_LR    ( strcGlobalParameters* 										) ;
-		void 	Find_Ref_Range  (strcGlobalParameters*										    ) ;
+		void 	FernaldInversion( strcGlobalParameters*, strcMolecularData* 					 ) ;
+		void 	FernaldInversion_MonteCarlo( double*, strcMolecularData *, strcGlobalParameters *) ;
+		void 	FernaldInversion_PreProcessing( strcGlobalParameters*, strcMolecularData* 		 ) ;
+		int 	AngstromProfiles( strcGlobalParameters* 										 ) ;
+		void 	Raman_Inversion ( strcGlobalParameters*, strcMolecularData* 					 ) ;
+		void 	Find_Best_LR    ( strcGlobalParameters* 										 ) ;
+		void 	Find_Ref_Range  (strcGlobalParameters*										     ) ;
 		// void 	Find_Ref_Range_v1 (strcGlobalParameters*, strcMolecularData *					) ;
 
 		void 	AllocateMemory_L2( strcGlobalParameters* ) 						   ;
