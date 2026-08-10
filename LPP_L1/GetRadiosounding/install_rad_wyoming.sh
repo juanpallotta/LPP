@@ -1,6 +1,11 @@
 #!/bin/bash
 
-# Create a virtual environment named "venv" if it doesn't already exist
+# Create or fix virtual environment named "venv"
+if [ -d "venv" ] && [ ! -f "venv/bin/python3" ]; then
+    echo "Virtual environment 'venv' is broken. Recreating..."
+    rm -rf venv
+fi
+
 if [ ! -d "venv" ]; then
     echo "Creating virtual environment 'venv'..."
     python3 -m venv venv
@@ -13,6 +18,7 @@ echo "Activating virtual environment..."
 source venv/bin/activate
 
 # Install the required dependencies
+echo ""
 echo "Installing dependencies from requirements.txt..."
 pip install --upgrade pip
 pip install -r requirements.txt

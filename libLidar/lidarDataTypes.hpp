@@ -71,7 +71,7 @@ struct strcGlobalParameters
 	char	fileName[200] 			; // LICEL FILENAME
 	char    exeFile[50]				;
 	char    outputDataFileFormat[50];
-	char 	BkgCorrMethod[10]    	;
+	char 	BkgCorrMethod[20]    	;
 	double 	*r	 					;
 	double 	*r_avg 					;
 	int		*avg_Points_Fernald		;

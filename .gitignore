@@ -113,3 +113,6 @@ to-do.md
 bulk_LPP/auto_prompt.md
 bulk_LPP/prompt_lpp_bulk.md
 compile_and_run.sh
+venv/
+*.venv/
+LPP_L1/GetRadiosounding/venv/

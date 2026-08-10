@@ -529,7 +529,7 @@ void CDataLevel_2::MonteCarloRandomError(strcGlobalParameters *glbParam, strcMol
 	fitParam.nFit	  	 = fitParam.indxEndFit - fitParam.indxInitFit +1 ;
 	double *prFit = (double*) new double[glbParam->nBins] ;
 		oLOp->Fit( (double*)&data_File_L2[glbParam->evSel][glbParam->chSel][0], (double*)&dataMol->prMol[glbParam->chSel][0], fitParam.nFit   , "wB", "NOTall", (strcFitParam*)&fitParam, (double*)prFit ) ;
-	delete  prFit ;	
+	delete[] prFit ;	
 	double 	stdPr = sqrt( fitParam.squared_sum_fit/(fitParam.nFit -1) ) ;
 
 	int 	spamAvgWin_MC ;
@@ -806,8 +806,8 @@ int CDataLevel_2::Download_AERONET_Data( strcGlobalParameters *glbParam )
 	// struct tm* timeInfo = localtime( (const time_t*)&t );
 	struct tm* timeInfo = gmtime( (const time_t*)&t );
 	char date_initial[20], date_final[20] ;
-	sprintf( date_initial, "%04d-%02d-%02d", timeInfo->tm_year+1900, timeInfo->tm_mon+1, timeInfo->tm_mday ) ;
-	sprintf( date_final  , "%04d-%02d-%02d", timeInfo->tm_year+1900, timeInfo->tm_mon+1, timeInfo->tm_mday ) ;
+	strftime( date_initial, sizeof(date_initial), "%Y-%m-%d", timeInfo ) ;
+	strftime( date_final  , sizeof(date_final)  , "%Y-%m-%d", timeInfo ) ;
     printf("\nAERONET date to Download (date_initial): %s \t date_final= %s", date_initial, date_final);
 
 	// AERONET DATA LEVEL TO DOWNLOAD

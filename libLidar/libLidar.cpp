@@ -667,7 +667,7 @@ int CheckLidarDataBaseIntegrity( strcLidarDataFile *dataFile, strcGlobalParamete
 		meanB = 0 ;
 	}
 
-	delete s ;
+	delete[] s ;
 	return 0 ;
 }
 

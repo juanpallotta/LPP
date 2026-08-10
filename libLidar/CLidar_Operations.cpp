@@ -48,18 +48,22 @@ CLidar_Operations::~CLidar_Operations()
 void CLidar_Operations::BiasCorrection(double *pr, strcGlobalParameters *glbParam, CMolecularData *oMolData) 
 {
   if ((strcmp(glbParam->BkgCorrMethod, "MEAN") == 0) || (strcmp(glbParam->BkgCorrMethod, "mean") == 0))
+  {
+    printf("| Mean Bias Correction Applied |\t\n") ;
     Bias_Substraction_Mean((double *)pr, (strcMolecularData*)&oMolData->dataMol, (strcGlobalParameters *)glbParam, (double *)pr);
-
-  // else if ((strcmp(glbParam->BkgCorrMethod, "FIT") == 0) || (strcmp(glbParam->BkgCorrMethod, "fit") == 0))
-  //   Bias_Substraction_MolFit((strcMolecularData *)dataMol, (const double *)pr, (strcGlobalParameters *)glbParam, (double *)pr);
+  }
+  else if ((strcmp(glbParam->BkgCorrMethod, "FIT") == 0) || (strcmp(glbParam->BkgCorrMethod, "fit") == 0))
+    Bias_Substraction_MolFit((CMolecularData*)oMolData, (const double *)pr, (strcGlobalParameters *)glbParam, (double *)pr);
 
   else if ((strcmp(glbParam->BkgCorrMethod, "AUTO") == 0) || (strcmp(glbParam->BkgCorrMethod, "auto") == 0)) 
   {
+    printf("| Auto Bias Correction Applied |\t\n") ;
     double Bias_Pr;
     Bias_Substraction_Auto((double *)pr, (CMolecularData*)oMolData, (strcGlobalParameters *)glbParam, (double *)pr, (double *)&Bias_Pr);
   }
   else if ((strcmp(glbParam->BkgCorrMethod, "PRE_TRIGGER") == 0) || (strcmp(glbParam->BkgCorrMethod, "pre_trigger") == 0)) 
   {
+    printf("| Pre-Trigger Bias Correction Applied |\t\n") ;
     if (glbParam->is_Dark_Current_Loaded == true)
       Bias_Substraction_Pre_Trigger( (double *)pr, (strcGlobalParameters *)glbParam, (double *)pr);
     else
@@ -890,7 +894,7 @@ void CLidar_Operations::Bias_Substraction_Pre_Trigger( double *sig, strcGlobalPa
   for (int i = 0; i < (glbParam->nBins_Ch[glbParam->chSel] - glbParam->indxOffset[glbParam->chSel]); i++)
     pr_noBias[i] = (double)(sig[i] - bias_pre_trigger);
 
-  printf("\n CLidar_Operations::Bias_Substraction_Pre_Trigger() -> bias= %lf.\n",bias_pre_trigger);
+  // printf("\n CLidar_Operations::Bias_Substraction_Pre_Trigger() -> bias= %lf.\n",bias_pre_trigger);
 }
 
 void CLidar_Operations::Average_in_Time_Lidar_Profiles( strcGlobalParameters *glbParam, double ***dataFile, double ***dataFile_AVG, int *Raw_Data_Start_Time, int *Raw_Data_Stop_Time, int *Raw_Data_Start_Time_AVG, int *Raw_Data_Stop_Time_AVG) 
@@ -946,8 +950,8 @@ void CLidar_Operations::Lidar_Signals_Corrections( strcGlobalParameters *glbPara
 
   // GetMem_evSig((strcLidarSignal *)&evSig, (strcGlobalParameters *)glbParam);
 
-  ReadAnalysisParameter( (char *)glbParam->FILE_PARAMETERS, (const char *)"PHO_MAX_COUNT_MHz", (const char *)"double", (double *)&glbParam->PHO_MAX_COUNT_MHz);
-  ReadAnalysisParameter((char *)glbParam->FILE_PARAMETERS, "BkgCorrMethod", "string", (char *)glbParam->BkgCorrMethod, sizeof(glbParam->BkgCorrMethod));
+  ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"PHO_MAX_COUNT_MHz", (const char *)"double", (double *)&glbParam->PHO_MAX_COUNT_MHz);
+  ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"BkgCorrMethod"    , (const char *)"string", (char*   )glbParam->BkgCorrMethod, sizeof(glbParam->BkgCorrMethod));
 
   for (int e = 0; e < glbParam->nEventsAVG; e++) 
   {
@@ -999,6 +1003,7 @@ void CLidar_Operations::Lidar_Signals_Corrections( strcGlobalParameters *glbPara
         if ((strcmp(glbParam->BkgCorrMethod, "PRE_TRIGGER") == 0) || (strcmp(glbParam->BkgCorrMethod, "pre_trigger") == 0) ||
             (strcmp(glbParam->BkgCorrMethod, "AUTO"       ) == 0) || (strcmp(glbParam->BkgCorrMethod, "auto"       ) ==0))
         { // BEFORE SHIFTING THE OFFSET, THE BIAS IS CALCULATED FROM THE PRE-TRIGGER REGION
+          printf("| Pre-Trigger Bias Applied |\t\n") ;
           bias_pre_trigger = 0.0;
           for (int i = 0; i <= glbParam->indxOffset[c]; i++)
             bias_pre_trigger = bias_pre_trigger + (double)pr_corr[e][c][i];

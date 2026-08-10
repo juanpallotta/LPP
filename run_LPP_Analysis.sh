@@ -72,14 +72,15 @@ fi
 # --- 2. Getting Absolute Paths to Modules ---
 print_section "Locating LPP Executable Modules..."
 
-PATH_TO_LPP="$(pwd)/"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PATH_TO_LPP="${SCRIPT_DIR}/"
 print_info "LPP Root: $PATH_TO_LPP"
 
-# Find paths to modules with fallbacks/checks
-L0_SRC=$(find . -name lpp0.cpp -print | head -n 1)
-L1_SRC=$(find . -name lpp1.cpp -print | head -n 1)
-L2_SRC=$(find . -name lpp2.cpp -print | head -n 1)
-PLOT_SRC=$(find .. -name plot_LPP.py -print | head -n 1)
+# Find paths to modules with fallbacks/checks inside SCRIPT_DIR
+L0_SRC=$(find "$SCRIPT_DIR" -name lpp0.cpp -print | head -n 1)
+L1_SRC=$(find "$SCRIPT_DIR" -name lpp1.cpp -print | head -n 1)
+L2_SRC=$(find "$SCRIPT_DIR" -name lpp2.cpp -print | head -n 1)
+PLOT_SRC=$(find "$SCRIPT_DIR" -name plot_LPP.py -print | head -n 1)
 
 if [ -n "$L0_SRC" ]; then
     PATH_TO_L0="$(dirname "$(realpath "$L0_SRC")")/"
