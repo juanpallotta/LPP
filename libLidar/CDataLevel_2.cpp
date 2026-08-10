@@ -524,7 +524,7 @@ void CDataLevel_2::MonteCarloRandomError(strcGlobalParameters *glbParam, strcMol
 		GetMemStrcErrorSigSet( (strcErrorSignalSet*)&errSigSet, (int)glbParam->MonteCarlo_N_SigSet_Err, (int)glbParam->nBins ) ;
 
 	strcFitParam	fitParam ;
-	fitParam.indxInitFit = dataMol->nBins - glbParam->nBinsBkg  	  ;
+	fitParam.indxInitFit = dataMol->nBins - 1000 ; //! CAMBIAR  glbParam->nBinsBkg  	  ;
 	fitParam.indxEndFit  = dataMol->nBins -1 						  ;
 	fitParam.nFit	  	 = fitParam.indxEndFit - fitParam.indxInitFit +1 ;
 	double *prFit = (double*) new double[glbParam->nBins] ;

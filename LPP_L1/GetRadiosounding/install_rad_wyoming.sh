@@ -19,21 +19,23 @@ source venv/bin/activate
 
 # Install the required dependencies
 echo ""
+echo ""
+echo ""
 echo "Installing dependencies from requirements.txt..."
 pip install --upgrade pip
 pip install -r requirements.txt
 
 echo "Installation complete."
-echo ""
-echo "To use the scripts, activate the virtual environment with:"
-echo "source venv/bin/activate"
-echo "and run: python get_UWyoming_snd.py [arguments]"
-echo ""
-echo "Alternatively, use the run_rad_wyoming.sh wrapper without manually activating the environment:"
-echo "./run_rad_wyoming.sh [arguments]"
-echo ""
-echo "Example execution:"
-echo "./run_rad_wyoming.sh -y 2021 -m 9 -i 0100 -e 0200 -r samer -s 87576"
+# echo ""
+# echo "To use the scripts, activate the virtual environment with:"
+# echo "source venv/bin/activate"
+# echo "and run: python get_UWyoming_snd.py [arguments]"
+# echo ""
+# echo "Alternatively, use the run_rad_wyoming.sh wrapper without manually activating the environment:"
+# echo "./run_rad_wyoming.sh [arguments]"
+# echo ""
+# echo "Example execution:"
+# echo "./run_rad_wyoming.sh -y 2021 -m 9 -i 0100 -e 0200 -r samer -s 87576"
 
 # Ensure run_rad_wyoming.sh is executable
 chmod +x run_rad_wyoming.sh

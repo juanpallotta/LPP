@@ -321,8 +321,8 @@ indxOffset = 2 , 3 , 7 , 5 , 8 , 2 , 9 , 2 , 2 , 2 , 2 , 2
 
 # BACKGROUND CORRECTION METHOD = AUTO/MEAN/PRE_TRIGGER/NO_BKG
 BkgCorrMethod = AUTO
-# NUMBER OF BINS USED FOR BACKGROUND CALCULATION (TAKEN FROM THE TAIL OF THE LIDAR SIGNAL)
-nBinsBkg = 1000
+range_Bkg_Start = 13000
+range_Bkg_Stop  = 14000
 
 # NUMBER OF FILES (EVENTS) THAT WILL BE AVERAGED INTO A SINGLE LIDAR SIGNAL
 numEventsToAvg_PDL1 = 10
@@ -396,14 +396,15 @@ r,1064,1064,532,532,530,530,355,355,387,387,408,408
 It is highly recommended to use absolute paths to avoid errors in the execution.
 
 * `indxOffset`: The number of bins to remove from the beginning of the lidar track recorded due to the laser offset. This parameter should be an array with one element for each channel acquired.
-* `nBinsBkg`: Number of bins used for background correction. This quantity is taken from the tail of the lidar signal. From the example number in the previous line: the last 2000 bins will be used.
-* `BkgCorrMethod`: Background method used for the background subtraction. There are 3 options:
-  * `MEAN`: The bias of the lidar signal is obtained by computing the mean average of the last `nBinsBkg` bins.
-  <!-- * `FIT`: The bias of the lidar signal is obtained by computing the linear fit of the pure molecular attenuated backscatter to the lidar signal across the last `nBinsBkg` bins. The independent term of the fit is taken as the bias of the lidar signal. -->
+* `BkgCorrMethod`: Background method used for the background subtraction. There are 4 options:
+  * `MEAN`: The bias of the lidar signal is obtained by computing the mean average of the bins between `range_Bkg_Start` and `range_Bkg_Stop` (in meters).
+  * `FIT`: The bias of the lidar signal is obtained by computing the linear fit of the pure molecular attenuated backscatter to the lidar signal across the bins between `range_Bkg_Start` and `range_Bkg_Stop` (in meters). The independent term of the fit is taken as the bias of the lidar signal.
   * `AUTO`: An automated method to compute the bias of the raw lidar signal. This method is recommended in cases where molecular modulation is still detected at the end of the track recorded. This method is based on guessing a set of biases and a test algorithm to find which of the biases tested is the best.
-  * `PRE_TRIGGER`: With this setting, the bias of the lidar signal is taked from the first `nBinsBkg` bins of the track recorded.
+  * `PRE_TRIGGER`: With this setting, the bias of the lidar signal is taked from the first `indxOffset` bins of the track recorded.
   * `NO_BKG`: No background is subtracted from the lidar signal.
 
+* `range_Bkg_Start`: Start of the range used for background correction (in meters). 
+* `range_Bkg_Stop`: End of the range used for background correction (in meters).
 * `numEventsToAvg_PDL1`: Time averaging for L1 data level products. This parameters tell to `lpp1` the numbers of the adjacents lidar profiles to average producing one merged profile. After this, the `time` dimension in the NetCDF file for the L1 data products will be reduced by `numEventsToAvg_PDL1` times. The averaging is applied to the L0 lidar profiles matrix.
 * `indxWL_PDL1`: An index (starting from 0) of the channel to use in layer-mask production. It is recommended to use an elastic lidar channel and the highest wavelength in the file for better cloud discrimination.
 * `Path_To_Molecular_File`: Path to the plain-text, comma-sepparated file containing the radiosonde/model data. This file must contain the altitude, temperature and pressure of the radiosonde/model used for the computation of the alpha and beta molecular profiles. The units of these variables are described in the comments of the setting file: altitude in meters (above sea level), temperature in Kelvin and pressure in Pascals. This repository has a sample file of US standard model (file `/LPP/Lidar_Analysis_PDL1/MolData/US-StdA_DB_m_K_Pa.csv`). The radiosonde/model file must be headerless, and the column order of each parameter (height, temperature and pressure) are described in the following variables (`Range_column_index_in_File`, `Temp_column_index_in_File` and `Pres_column_index_in_File`).

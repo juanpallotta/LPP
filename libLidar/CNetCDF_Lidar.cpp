@@ -294,7 +294,6 @@ void CNetCDF_Lidar::Read_GlbParameters( int ncid, strcGlobalParameters *glbParam
     if ( ( retval = nc_get_att_int(	(int)ncid, (int)NC_GLOBAL, (const char*)"Laser_Frec_2", (int*)&glbParam->Laser_Frec[1]) ) )
         ERR(retval);
 
-    ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"nBinsBkg"        , (const char*)"int"   , (int*)   &glbParam->nBinsBkg        ) ;
     ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"range_Bkg_Start" , (const char*)"double", (double*)&glbParam->range_Bkg_Start ) ;
     ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"range_Bkg_Stop"  , (const char*)"double", (double*)&glbParam->range_Bkg_Stop  ) ;
     
@@ -600,14 +599,13 @@ void CNetCDF_Lidar::Save_SCC_NCDF_Format( string Path_File_Out, strcGlobalParame
 
     int     id_timescale[glbParam->nCh], channel_ID[glbParam->nCh], Laser_Shots[glbParam->nEventsAVG][glbParam->nCh], LR_Input[glbParam->nCh], Molecular_Calc, Laser_Pointing_Angle_of_Profiles[glbParam->nCh];
     double  Background_Low[glbParam->nCh], Background_High[glbParam->nCh], Pressure_at_Lidar_Station_Pa, Temperature_at_Lidar_Station_K ;
-    ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"nBinsBkg", (const char*)"int"   , (int*)&glbParam->nBinsBkg ) ;
     for( int c=0 ; c <glbParam->nCh ; c++ )
     {
         id_timescale[c]     = (int)0  ;
         LR_Input[c]         = (int)40 ;
         channel_ID[c]       = (int)42 ;
-        Background_Low[c]   = (double) (glbParam->rEndSig_ev_ch[0][c] ) ;
-        Background_High[c]  = (double) (glbParam->rEndSig_ev_ch[0][c] - glbParam->nBinsBkg * glbParam->dr) ;
+        Background_Low[c]   = (double) glbParam->range_Bkg_Start ;
+        Background_High[c]  = (double) glbParam->range_Bkg_Stop  ;
         Laser_Pointing_Angle_of_Profiles[c] = (int)0 ;
         for (int t =0; t <glbParam->nEventsAVG; t++)
             Laser_Shots[t][c] = (int)glbParam->nShots[c] ;
@@ -1177,18 +1175,17 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL1( char *Path_File_Out, strcGlobalParam
     dim_ids_CM[1] = dim_ids[2] ; // POINTS
     DefineVariable( (int)nc_id_group_L1, (char*)"Layer_Mask", (const char*)"int", (int)2, (int*)&dim_ids_CM[0], (int*)&var_ids[12] ) ;
 
-    string strAttListName[5] ;
-    int     intAttList   [5] ;
+    string strAttListName[4] ;
+    int     intAttList   [4] ;
     // int     indxWL_PDL1 ;
     // ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"indxWL_PDL1"          , (const char*)"int", (int*)&indxWL_PDL1           ) ;
     int avg_Points_Layer_Mask ;
     ReadAnalysisParameter( (char*)glbParam->FILE_SOFT_CODED_VALUES, (const char*)"avg_Points_Layer_Mask", (const char*)"int", (int*)&avg_Points_Layer_Mask ) ;
-    strAttListName[0] = "indxChannel_for_Layer_Mask"; intAttList[0] = (int)glbParam->indxWL_PDL1[0]     ; //indxWL_PDL1                  ;
-    strAttListName[1] = "num_Points_Bkg"            ; intAttList[1] = (int)glbParam->nBinsBkg           ;
-    strAttListName[2] = "Averaged_Profiles_L1"      ; intAttList[2] = (int)glbParam->numEventsToAvg     ;
-    strAttListName[3] = "avg_Points_Layer_Mask"     ; intAttList[3] = (int)avg_Points_Layer_Mask        ;
-    strAttListName[4] = "Max_Mol_Range"             ; intAttList[4] = (int)oMolData->dataMol.z_Mol_Max  ;
-        Putt_Bulk_Att_Int( (int)nc_id_group_L1, (int)NC_GLOBAL, (int)5, (string*)strAttListName, (int*)intAttList ) ;
+    strAttListName[0] = "indxChannel_for_Layer_Mask"; intAttList[0] = (int)glbParam->indxWL_PDL1[0]     ;
+    strAttListName[1] = "Averaged_Profiles_L1"      ; intAttList[1] = (int)glbParam->numEventsToAvg     ;
+    strAttListName[2] = "avg_Points_Layer_Mask"     ; intAttList[2] = (int)avg_Points_Layer_Mask        ;
+    strAttListName[3] = "Max_Mol_Range"             ; intAttList[3] = (int)oMolData->dataMol.z_Mol_Max  ;
+        Putt_Bulk_Att_Int( (int)nc_id_group_L1, (int)NC_GLOBAL, (int)4, (string*)strAttListName, (int*)intAttList ) ;
 
     Set_LALINET_Units_L1( (int)nc_id_group_L1, (int*)var_ids ) ;
 

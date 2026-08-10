@@ -357,7 +357,6 @@ void CLidar_Operations::Find_Max_Mol_Range(double *pr, strcMolecularData *dataMo
     }
     else 
     {
-      // glbParam->nBinsBkg = 100 ;
       dataMol->last_Indx_Bkg_High [glbParam->evSel][glbParam->chSel] = -10;
       dataMol->last_Indx_Bkg_Low  [glbParam->evSel][glbParam->chSel] = -10;
       dataMol->last_Range_Bkg_High[glbParam->evSel][glbParam->chSel] = -10;
@@ -1133,6 +1132,7 @@ void CLidar_Operations::GluingLidarSignals(strcGlobalParameters *glbParam, doubl
   int indx_MHz_Max, indx_MHz_Min;
   int indxs_fit[3]; // INDEXES TO PERFORM THE FIT FOR THE GLUING
 
+  glbParam->nBinsBkg = 1000 ; //! ELIMINAR
   for (int c = 0; c < glbParam->nPair_Ch_to_Glue; c++) 
   {
     findIndxMin((double *)&pr_corr[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][0], (glbParam->nBins_Ch[glbParam->chSel] - 1 - glbParam->nBinsBkg), (glbParam->nBins_Ch[glbParam->chSel] - 1), (int *)&indx_MHz_Min, (double *)&MHz_Min);
