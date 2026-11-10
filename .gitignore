@@ -116,4 +116,5 @@ compile_and_run.sh
 venv/
 *.venv/
 LPP_L1/GetRadiosounding/venv/
-.gemini/.agents/agent_lpp.md
+.gemini/
+agents/
