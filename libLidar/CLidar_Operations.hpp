@@ -36,7 +36,7 @@ public:
 
     void    BiasCorrection      ( double*, strcGlobalParameters*, CMolecularData*                               ) ;
 
-    void    Find_Max_Range      ( double*, strcMolecularData*, strcGlobalParameters*                            ) ;
+    // void    Find_Max_Range      ( double*, strcMolecularData*, strcGlobalParameters*                            ) ;
     void    Find_Max_Mol_Range  ( double*, strcMolecularData*, strcGlobalParameters*, int                       ) ;
     void 	Find_Ref_Range      ( double*, strcGlobalParameters*, strcMolecularData*, int*, int*                ) ;
 
@@ -47,10 +47,19 @@ public:
     void 	Bias_Substraction_Pre_Trigger( double*, strcGlobalParameters*, double*          ) ;
     void 	Bias_Substraction_MolFit(CMolecularData*, const double*, strcGlobalParameters*, double*          ) ;
 
-    void    Lidar_Signals_Corrections( strcGlobalParameters*, CMolecularData*, double**, double**, double***, double***, double*** ) ;
+    void    Lidar_Signals_Corrections( strcGlobalParameters*, CMolecularData*, double**, double**, double***, double*** ) ;
 
     void    Average_in_Time_Lidar_Profiles( strcGlobalParameters*, double***, double***, int*, int*, int*, int* ) ;
-    void    Gluing_Procedure   ( strcGlobalParameters*, CMolecularData*, double*** ) ;
+    void    GetStandarError( strcGlobalParameters*, double***, double***, double*** ) ;
+    void    Gluing_Procedure   ( strcGlobalParameters*, double*** ) ;
+    void    Gluing_Procedure_Automatic( strcGlobalParameters*, double***,
+                                        double r_th = 0.9, int delta_z = 1, double m_slope = 2.0, double n_stability = 1.0,
+                                        double*** data_File_std = nullptr ) ;
+    bool    Automatic_Gluing_SCC( const double* Sn, const double* Sf, const double* range_m, int nBins,
+                                  int z0_initial, int z1_initial, double r_th, int delta_z,
+                                  double m_slope, double n_stability,
+                                  int &out_zg, int &out_z0_opt, int &out_z1_opt,
+                                  double &out_K, double &out_dK ) ;
     void    GluingLidarSignals( strcGlobalParameters*, double*** ) ;
     void    Find_Gluing_Ranges( strcGlobalParameters*, double*** ) ;
 
@@ -69,6 +78,9 @@ private:
 
 	double 	*errRMS_Bias, *coeff ;
 	double  *b_i                 ;
+
+    static bool LinearFitThroughOrigin( const double *x, const double *y, int startIdx, int endIdx, double &K, double &delta_K ) ;
+    static bool LinearFitSlope( const double *x, const double *y, int startIdx, int endIdx, double &k, double &delta_k, double &intercept ) ;
 };
 
 #endif

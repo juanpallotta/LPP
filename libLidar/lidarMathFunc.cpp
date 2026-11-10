@@ -820,3 +820,51 @@ void allocate_memory_matrix(void* matrix_ptr, int num_dims, const int* sizes, co
     *dest = allocate_nd_matrix_helper(0, num_dims, sizes, type);
 }
 
+static void free_nd_matrix_helper(void* ptr, int current_dim, int num_dims, const int* sizes)
+{
+    if (ptr == NULL)
+        return;
+
+    if (current_dim == num_dims - 1) // LAST DIMENSION -> FREE DATA BLOCK
+    {
+        free(ptr);
+    }
+    else
+    {
+        int size = sizes[current_dim];
+        void** ptrs = (void**)ptr;
+        for (int i = 0; i < size; i++)
+        {
+            free_nd_matrix_helper(ptrs[i], current_dim + 1, num_dims, sizes);
+        }
+        free(ptrs);
+    }
+}
+
+void free_memory_matrix(void* matrix_ptr, int num_dims, const int* sizes)
+{
+    if (matrix_ptr == NULL)
+    {
+        printf("Error: matrix_ptr is NULL in free_memory_matrix.\n");
+        return;
+    }
+    if (num_dims <= 0)
+    {
+        printf("Error: num_dims must be greater than 0 in free_memory_matrix.\n");
+        return;
+    }
+    if (sizes == NULL)
+    {
+        printf("Error: sizes array is NULL in free_memory_matrix.\n");
+        return;
+    }
+
+    void** dest = (void**)matrix_ptr;
+    if (*dest != NULL)
+    {
+        free_nd_matrix_helper(*dest, 0, num_dims, sizes);
+        *dest = NULL;
+    }
+}
+
+

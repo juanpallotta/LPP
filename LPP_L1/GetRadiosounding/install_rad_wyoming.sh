@@ -26,6 +26,11 @@ pip install --upgrade pip
 pip install -r requirements.txt
 
 echo "Installation complete."
+
+# deactivate the virtual environment
+deactivate
+
+
 # echo ""
 # echo "To use the scripts, activate the virtual environment with:"
 # echo "source venv/bin/activate"

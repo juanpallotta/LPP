@@ -82,71 +82,63 @@ def gets_html(url):
         html = ""
     return html
 
-def main():
-    parser = argparse.ArgumentParser(description="Retrieve sounding data from U. Wyoming data-base.")
-    parser.add_argument("-y", "--year", help="year(s) to retrieve from, comma-separated", required=True)
-    parser.add_argument("-m", "--month", help="month(s) to retrieve from, comma-separated", required=True)
-    parser.add_argument("-i", "--InitialDate", help="Initial date(s) of the period to retrieve from [DD][HH], comma-separated", required=True)
-    parser.add_argument("-e", "--EndDate", help="End date(s) of the period to retrieve from [DD][HH], comma-separated", required=True)
-    parser.add_argument("-r", "--Region", help="region", required=False)
-    parser.add_argument("-s", "--station", help="station number(s), comma-separated")
-    parser.add_argument("-f", "--station-file", help="file containing stations to retrieve")
-    parser.add_argument("-lat_long_lidar", nargs=2, type=float, metavar=('LAT', 'LON'), help="Latitude and longitude coordinates of the LIDAR station")
-    parser.add_argument("-o", "--output", help="output folder for radiosoundings (default: ./radiosondes)", default="./radiosondes")
-    
-    args = parser.parse_args()
+def load_acars_descriptions():
+    desc_map = {}
+    acars_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Airports_with_ACARS_Soundings.dat')
+    if os.path.exists(acars_path):
+        try:
+            with open(acars_path, 'r', encoding='utf-8', errors='ignore') as f:
+                f.readline()
+                for line in f:
+                    parts = line.strip().split('\t')
+                    if len(parts) >= 7:
+                        wmo = parts[2].strip()
+                        if wmo.isdigit() and wmo != '0':
+                            desc_map[wmo] = parts[6].strip()
+        except Exception:
+            pass
+    return desc_map
 
-    # Validate conditional requirements
-    if not args.lat_long_lidar:
-        if not args.Region:
-            parser.error("the following arguments are required when not using -lat_long_lidar: -r/--Region")
-        if not args.station and not args.station_file:
-            parser.error("either -s/--station or -f/--station-file is required when not using -lat_long_lidar")
-
-    # Create output directory if it doesn't exist
-    if not os.path.exists(args.output):
-        print(f"Creating directory: {args.output}")
-        os.makedirs(args.output)
-
-    stations = []
-    if args.lat_long_lidar:
-        lat_target, lon_target = args.lat_long_lidar
-        dat_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Airports_with_ACARS_Soundings.dat')
-        if not os.path.exists(dat_path):
-            dat_path = 'Airports_with_ACARS_Soundings.dat'
-        
-        if not os.path.exists(dat_path):
-            print(f"Error: Database file not found: {dat_path}")
-            return
-            
-        nearest = find_nearest_station(lat_target, lon_target, dat_path)
-        if not nearest:
-            print("Error: Could not find any valid station in database.")
-            return
-            
-        print(f"Nearest radiosounding station located: {nearest['name']} ({nearest['description']})")
-        print(f"Distance to lidar station coordinates: {nearest['distance']:.2f} km")
-        stations = [nearest['wmoid']]
-    else:
-        if args.station:
-            stations.extend([s.strip() for s in args.station.split(',')])
-        if args.station_file:
-            with open(args.station_file, 'r') as sf:
-                for line in sf:
-                    line = line.strip()
-                    if line and not line.startswith('#'):
-                        # Read WMO IDs from our updated TSV/CSV format
-                        parts = line.split('\t')
-                        if len(parts) >= 3 and parts[2].isdigit() and parts[2] != '0':
-                            stations.append(parts[2])
-                        elif line.isdigit():
-                            stations.append(line)
-
-    if not stations:
-        print("Error: No stations provided.")
-        return
+def get_station_info_by_id(wmo_id, lidar_coords=None):
+    dat_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'WMO_IDs.dat')
+    acars_descs = load_acars_descriptions()
+    station_info = {
+        'wmoid': wmo_id,
+        'name': 'Unknown',
+        'description': acars_descs.get(wmo_id, 'Unknown'),
+        'lat': None,
+        'lon': None,
+        'distance': None
+    }
+    if os.path.exists(dat_path):
+        try:
+            with open(dat_path, 'r', encoding='utf-8', errors='ignore') as f:
+                f.readline()
+                f.readline()
+                for line in f:
+                    if len(line) >= 70:
+                        w_id = line[0:11].strip()[-5:]
+                        if w_id == wmo_id:
+                            try:
+                                lat = float(line[12:20].strip())
+                                lon = float(line[21:30].strip())
+                                name = line[41:71].strip()
+                                station_info['name'] = name
+                                station_info['lat'] = lat
+                                station_info['lon'] = lon
+                                if wmo_id not in acars_descs:
+                                    station_info['description'] = name
+                                if lidar_coords:
+                                    station_info['distance'] = haversine(lidar_coords[0], lidar_coords[1], lat, lon)
+                                break
+                            except ValueError:
+                                pass
+        except Exception:
+            pass
+    return station_info
 
 def get_stations_sorted_by_distance(lat_target, lon_target, dat_file_path):
+    acars_descs = load_acars_descriptions()
     stations_list = []
     with open(dat_file_path, 'r', encoding='utf-8', errors='ignore') as f:
         f.readline()  # Skip "Downloaded from: ..." line
@@ -167,6 +159,7 @@ def get_stations_sorted_by_distance(lat_target, lon_target, dat_file_path):
                 continue
                 
             name = line[41:71].strip()
+            desc = acars_descs.get(wmo_id, name)
             
             distance = haversine(lat_target, lon_target, lat, lon)
             stations_list.append({
@@ -174,19 +167,20 @@ def get_stations_sorted_by_distance(lat_target, lon_target, dat_file_path):
                 'name': name,
                 'lat': lat,
                 'lon': lon,
-                'description': name,
+                'description': desc,
                 'distance': distance
             })
     
     stations_list.sort(key=lambda x: x['distance'])
     return stations_list
 
-def download_for_stations(stations, years, months, idates, edates, output_dir):
+def download_for_stations(stations, years, months, idates, edates, output_dir, station_info=None, lidar_coords=None):
     iurl = "https://weather.arcc.uwyo.edu/wsgi/sounding?"
     downloaded_files = []
     max_len = len(years)
     
     for stat in set(stations):
+        curr_info = station_info if (station_info and station_info.get('wmoid') == stat) else get_station_info_by_id(stat, lidar_coords)
         for idx in range(max_len):
             try:
                 start_day = int(idates[idx][:2])
@@ -283,9 +277,74 @@ def download_for_stations(stations, years, months, idates, edates, output_dir):
                         
                         print_success(f"Successfully wrote '{snd_output}' !!")
                         downloaded_files.append(snd_output)
+
+                        # Extract and save the header of the downloaded radiosonde
+                        snd_header_lines = []
+                        dashed_count = 0
+                        for r_line in raw_text:
+                            if r_line.strip().startswith('---'):
+                                dashed_count += 1
+                                snd_header_lines.append(r_line)
+                                if dashed_count == 2:
+                                    break
+                            elif dashed_count > 0:
+                                snd_header_lines.append(r_line)
+
+                        if not snd_header_lines:
+                            snd_header_lines = [l for l in raw_text[:5] if l.strip()]
+
+                        script_dir = os.path.dirname(os.path.abspath(__file__))
+                        lpp_l1_dir = os.path.dirname(script_dir)
+                        header_file_path = os.path.join(lpp_l1_dir, "radiosonde_header.txt")
+                        try:
+                            # Extract station name from Wyoming header if not available
+                            wy_name = snd_h1[0].replace(stat, '').replace('Observations', '').replace('Observation', '').strip()
+                            st_name = curr_info.get('name') if curr_info.get('name') != 'Unknown' else (wy_name or stat)
+                            st_desc = curr_info.get('description') if curr_info.get('description') != 'Unknown' else (wy_name or stat)
+
+                            with open(header_file_path, 'w') as hf:
+                                hf.write("Downloaded from the Wyoming database, https://weather.uwyo.edu/upperair/sounding.shtml\n")
+                                hf.write(f"Date of the radiosonde: {curr_dt.strftime('%Y-%m-%d %H:%M:%S UTC')} ({snd_h1[1].strip()})\n")
+                                hf.write(f"Station code (wmoid): {curr_info.get('wmoid', stat)}\n")
+                                hf.write(f"Station name: {st_name}\n")
+                                hf.write(f"Station description: {st_desc}\n")
+                                if curr_info.get('lat') is not None and curr_info.get('lon') is not None:
+                                    hf.write(f"Coordinates of the radiosonde station: Latitude {curr_info['lat']:.4f}, Longitude {curr_info['lon']:.4f}\n")
+                                else:
+                                    hf.write("Coordinates of the radiosonde station: N/A\n")
+                                if curr_info.get('distance') is not None:
+                                    hf.write(f"Distance to the lidar: {curr_info['distance']:.2f} km\n")
+                                else:
+                                    hf.write("Distance to the lidar: N/A\n")
+                                for h_line in snd_header_lines:
+                                    hf.write(f"{h_line}\n")
+                            print(f"Header saved: {header_file_path}")
+                        except Exception as e:
+                            print_warning(f"Warning: Could not save radiosonde header file: {e}")
                 except Exception as e:
                     print_error(f"Error parsing sounding for station {stat} at {dt_str}: {e}")
     return downloaded_files
+
+def save_us_standard_header(header_file_path=None):
+    if header_file_path is None:
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        lpp_l1_dir = os.path.dirname(script_dir)
+        header_file_path = os.path.join(lpp_l1_dir, "radiosonde_header.txt")
+    header_content = (
+        "Model: US Standard Atmosphere 1976 (US-StdA_DB_m_K_Pa_60km.csv)\n"
+        "Reference: U.S. Standard Atmosphere, 1976, NOAA/NASA/USAF (U.S. Government Printing Office, Washington, D.C.)\n"
+        "Note: Fallback used because no radiosonde could be downloaded from the Wyoming database.\n"
+        "-----------------------------------------------------------------------------\n"
+        "   HGHT       TEMP       PRES\n"
+        "      m          K         Pa\n"
+        "-----------------------------------------------------------------------------\n"
+    )
+    try:
+        with open(header_file_path, 'w') as hf:
+            hf.write(header_content)
+        print(f"Header saved (US Standard Atmosphere fallback): {header_file_path}")
+    except Exception as e:
+        print_warning(f"Warning: Could not save default US Standard Atmosphere header: {e}")
 
 def main():
     parser = argparse.ArgumentParser(description="Retrieve sounding data from U. Wyoming data-base.")
@@ -350,7 +409,7 @@ def main():
             print(f"Nearest radiosounding station located: {station['name']} ({station['description']}) [WMO ID: {station['wmoid']}]")
             print(f"Distance to lidar station coordinates: {station['distance']:.2f} km")
             
-            downloaded_files = download_for_stations([station['wmoid']], years, months, idates, edates, args.output)
+            downloaded_files = download_for_stations([station['wmoid']], years, months, idates, edates, args.output, station_info=station, lidar_coords=args.lat_long_lidar)
             if downloaded_files:
                 break
             else:
@@ -373,10 +432,11 @@ def main():
             print_error("Error: No stations provided.")
             return
 
-        downloaded_files = download_for_stations(stations, years, months, idates, edates, args.output)
+        downloaded_files = download_for_stations(stations, years, months, idates, edates, args.output, lidar_coords=args.lat_long_lidar)
             
     if not downloaded_files:
         print_error("\nNo sounding data found on the server for the requested period.")
+        save_us_standard_header()
 
 if __name__ == "__main__":
     main()

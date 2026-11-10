@@ -201,11 +201,12 @@ Create this plots only if the group "L2_Data/LIDAR_AERONET_synergy" does not exi
 - Plot type: 2D plot.
 - Variable: "L2_Data/Aerosol_Backscatter_<XXX>nm"
 - Dimensions: time_avg_L2, LRs, range
-- x-axis: Array "L2_Data/Aerosol_Backscatter_<XXX>nm", corresponding to the middle element in the "time_avg_L2" dimension. The x-label must be "Aerosol Backscatter profile [1/m/sr]".
+- x-axis: Array "L2_Data/Aerosol_Backscatter_<XXX>nm", corresponding to the middle element in the "time_avg_L2" dimension. Regarding the LRs dimension, plot the values corresponding to LR=50 (from the array /L2_Data/LRs) or, if it doesnt exist, the middle index of the "LRs" dimension.
+- The x-label must be "Aerosol Backscatter profile [1/m/sr]".
 - y-axis: variable "L2_Data/range", which is a vector and contain the range in meters. The y-label must be "Range [m]".
-- Title: Same rules as for the "L2_Data/Aerosol_Backscatter_<XXX>nm_LR".
+- Title: Same rules as for the "L2_Data/Aerosol_Backscatter_<XXX>nm_LR". Dont forget to put the LR value in the title.
 - Draw the grid lines of the plot.
-- Save the plot as a PNG file and name it as "Aerosol_Backscatter_<XXX>nm.png".
+- Save the plot as a PNG file and name it as "Aerosol_Backscatter_<XXX>nm_LR<LL>.png", where the <LL> must be the LR value selected.
 
         <!-- - [2DPLOT] Variables "L2_Data/Aerosol_Backscatter_<X>nm" (dimensions: time_avg_L2, LRs, range): Only plot this variable if the group "/L2_Data/LIDAR_AERONET_synergy" does not exist.
         Use the "time_avg_L2" slice corresponding to the last argument of this script. 
@@ -214,6 +215,24 @@ Create this plots only if the group "L2_Data/LIDAR_AERONET_synergy" does not exi
         Draw the grid lines of the plot. 
         In the title, put the time in human-readable format and the LRs selected. Save the plot as a PNG file and name it as "Aerosol_Backscatter_<X>nm.png".  -->
 
-        <!-- - [COLORMAP] Variable: "L2_Data/Aerosol_BAckscatter_<X>nm". Only plot this variable if the group "/L2_Data/LIDAR_AERONET_synergy" does not exist.
+        <!-- - [COLORMAP] Variable: "L2_Data/Aerosol_Backscatter_<X>nm". Only plot this variable if the group "/L2_Data/LIDAR_AERONET_synergy" does not exist.
         It is a 3D Matrix (time_avg_L2, LRs, range), and should be plotted as a colormap. For the plotting, follows the instruction of the variable "Cloud_Mask" in the group "L1_Data". Plot also its wavelenght, as it used in the instruction from the previous variables "L2_Data/Aerosol_Backscatter_<X>nm" and "L2_Data/Aerosol_Extinction_<X>nm". In the title, put the time in human-readable format and the LRs selected. 
         Save the plot as a PNG file and name it as "Aerosol_Backscatter_<X>nm_ColorMap.png". -->
+
+### Aerosol backscatter profiles. Plots from the group "/L2_Data/"
+
+Create this plots only if the variables "L2_Data/Aerosol_Backscatter_meanErrSet_<XXX>nm", "L2_Data/Aerosol_Backscatter_stdErrSet_<XXX>nm" exists.
+This plot should be an error bar plot, with the mean value being "L2_Data/Aerosol_Backscatter_meanErrSet_<XXX>nm" and the error bars being "L2_Data/Aerosol_Backscatter_stdErrSet_<XXX>nm". This plot must be produced as the mean value and +- the standard deviation in shaded gray.
+
+- Plot type: 2D plot.
+- Variable: "L2_Data/Aerosol_Backscatter_meanErrSet_<XXX>nm" as the mean and "L2_Data/Aerosol_Backscatter_stdErrSet_<XXX>nm" as the standard deviation.
+- Dimensions: time_avg_L2, range
+- x-axis: Array "L2_Data/Aerosol_Backscatter_meanErrSet_<XXX>nm", corresponding to the mean value and "L2_Data/Aerosol_Backscatter_stdErrSet_<XXX>nm" as the standard deviation. The time dimension to plot must be the middle element in the "time_avg_L2" dimension.
+- The x-label must be "Aerosol Backscatter profile +- 1 std [1/m/sr]".
+- y-axis: variable "L2_Data/range", which is a vector and contain the range in meters. The y-label must be "Range [m]".
+- Title: Same rules as for the "L2_Data/Aerosol_Backscatter_<XXX>nm_LR". Dont forget to put the LR value in the title. 
+This is how to obtain the LR:
+        - If the group "/L2_Data/LIDAR_AERONET_synergy" exists, the LR is taken from this group in the variable "/L2_Data/LIDAR_AERONET_synergy/LR_inv_<XXX>nm" and the index must be the middle one.
+        - If the group "/L2_Data/LIDAR_AERONET_synergy" does not exist, the LR is 50 sr.
+- Draw the grid lines of the plot.
+- Save the plot as a PNG file and name it as "Aerosol_Backscatter_<XXX>nm_LR<LL>.png", where the <LL> must be the LR value selected.

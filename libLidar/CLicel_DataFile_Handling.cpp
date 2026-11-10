@@ -144,12 +144,12 @@ void CLicel_DataFile_Handling::read_Licel_Header_Line( FILE *fid, int header_lin
 		case 3 : // LINE NUMBER 3
 				if ( ( strcmp( glbParam->inputDataFileFormat, "LICEL_FILE_OLD" ) ==0 ) || ( strcmp( glbParam->inputDataFileFormat, "LICEL_FILE_RAYMETRICS" ) ==0 ) ) 
 				{	// TWO LASER PARAMETERS AND NUMBER OF CHANNELS
-					sscanf( strLine_bkp, " %07d %d %07d %d %02d", &glbParam->Accum_Pulses[0], &glbParam->Laser_Frec[0], &glbParam->Accum_Pulses[1]
+					sscanf( strLine_bkp, " %07d %04d %07d %04d %02d", &glbParam->Accum_Pulses[0], &glbParam->Laser_Frec[0], &glbParam->Accum_Pulses[1]
 																, &glbParam->Laser_Frec[1]  , &glbParam->nCh ) ;
 				}
 				else if ( strcmp( glbParam->inputDataFileFormat, "LICEL_FILE_NEW" ) ==0 ) // LICEL NEW (IE. GRANADA/MEDELLIN)
 				{	// TREE LASER PARAMETERS, NUMBER OF CHANNELS, THIRD LASER PARAMETER AND 0000000 0000
-					sscanf( strLine_bkp, " %07d %d %07d %d %02d %07d %d 0000000 0000", &glbParam->Accum_Pulses[0], &glbParam->Laser_Frec[0], 
+					sscanf( strLine_bkp, " %07d %04d %07d %04d %02d %07d %04d 0000000 0000", &glbParam->Accum_Pulses[0], &glbParam->Laser_Frec[0], 
 														 				  			   &glbParam->Accum_Pulses[1], &glbParam->Laser_Frec[1], &glbParam->nCh, 
 																					   &glbParam->Accum_Pulses[2], &glbParam->Laser_Frec[2] ) ;
 				}
@@ -376,10 +376,8 @@ void CLicel_DataFile_Handling::ReadLicel_Data( char *lidarFile, strcGlobalParame
 
 int CLicel_DataFile_Handling::Read_Bkg_Data_Files( char *path_to_bkg_files, strcGlobalParameters *glbParam , double **data_Bkg )
 {
-    struct stat path_to_bkg_files_stat ;
-    stat( path_to_bkg_files, &path_to_bkg_files_stat ) ;
-
-  	if ( S_ISDIR(path_to_bkg_files_stat.st_mode) )
+    struct stat path_to_bkg_files_stat = {} ;
+    if ( stat( path_to_bkg_files, &path_to_bkg_files_stat ) == 0 && S_ISDIR(path_to_bkg_files_stat.st_mode) )
 	{ // A *FOLDER* WAS PASSED AS AN ARGUMENT
 		int     nFilesInInputFolder =0 ;
 		DIR *d;

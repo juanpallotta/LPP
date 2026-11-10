@@ -22,6 +22,9 @@ class CDataLevel_1
 		double 				**pr_for_cloud_mask		;
 		std::string		  	strCompCM, strCompPBL  	;
 
+		double  ***data_File_L1 ;
+		double  ***data_File_L1_std ;
+
 	private:
 		char 			ifODcut[5] ;
 		strcFitParam	fitParam ;

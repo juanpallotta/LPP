@@ -72,78 +72,103 @@ int main( int argc, char *argv[] )
 
     CMolecularData  *oMolData = (CMolecularData*) new CMolecularData  ( (strcGlobalParameters*)&glbParam  ) ;
 
-    glbParam.evSel = -10 ; // TO GET THE PROFILES IN THE VERTICAL DIRECTION (NO ZENITHAL CORRECTION)
+    glbParam.evSel = -10 ; // TO GET THE PROFILES IN THE VERTICAL DIRECTION
     oMolData->Get_Mol_Data_L2( (strcGlobalParameters*)&glbParam, (CNetCDF_Lidar*)&oNCL, (int)ncid_L1_Data ) ;
 
-    if ( glbParam.numEventsToAvg_PDL1 != glbParam.numEventsToAvg_PDL2 ) // DATA MUST BE READ FROM L0 AND THE CORRECTIONS MUST BE APPLIED AGAIN
+    oNCL.Read_L0_data ( (int)ncid, (strcGlobalParameters*)&glbParam, oDL2->data_File_L0 ) ;
+    // SINCE IN THE RAW LIDAR FILE THE SUMM OF ADC COUNTS OR THE PHOTON COUNTING IS STORED, THE AVERAGE IN THE ANALOG CHANNELS IS CARRIED OUT HERE
+    for ( int e=0 ; e <glbParam.nEvents ; e++ )
+        for ( int c=0 ; c <glbParam.nCh ; c++ )
+            for ( int i=0 ; i <glbParam.nBins ; i++ )
+                oDL2->data_File_L0[e][c][i] = (glbParam.DAQ_Type[c] == 0 && glbParam.nShots[c] > 0) ?
+                                                (double)( oDL2->data_File_L0[e][c][i] / (double)glbParam.nShots[c] ) :
+                                                (double)( oDL2->data_File_L0[e][c][i] ) ;
+
+    double  ***pr_corr = nullptr ;
+    int     dim_sizes[3] = { glbParam.nEvents, glbParam.nCh, glbParam.nBins } ;
+    allocate_memory_matrix( (void*)&pr_corr, 3, dim_sizes, "double" ) ;
+
+    double  **ovlp = nullptr;
+    int id_var_ovlp ;
+    if ( ( nc_inq_varid ( (int)ncid, "Overlap", (int*)&id_var_ovlp ) ) == NC_NOERR )
     {
-        oNCL.Read_L0_data ( (int)ncid, (strcGlobalParameters*)&glbParam, (CDataLevel_2*)oDL2 ) ; // oDL2->data_File_L0[e][c][i] LOADED
+        int dim_sizes_ovlp[2] = { glbParam.nCh, glbParam.nBins } ;
+        allocate_memory_matrix( (void*)&ovlp, 2, dim_sizes_ovlp, "double" ) ;
+        oNCL.Read_Overlap( (int)ncid, (strcGlobalParameters*)&glbParam, (int)id_var_ovlp, (double**)ovlp ) ;
+    }
 
-        oDL2->oLOp->Average_in_Time_Lidar_Profiles( (strcGlobalParameters*)&glbParam, (double***)oDL2->data_File_L0, (double***)oDL2->data_File_L2, (int*)oDL2->Start_Time_L0, 
-                                                    (int*)oDL2->Stop_Time_L0, (int*)oDL2->Start_Time_AVG_L2, (int*)oDL2->Stop_Time_AVG_L2 ) ;
+    double  **data_Noise = nullptr;
+    int id_var_noise ;
+    if ( ( nc_inq_varid ( (int)ncid, "Bkg_Noise", (int*)&id_var_noise ) ) == NC_NOERR )
+    {
+        int dim_sizes_noise[2] = { glbParam.nCh, glbParam.nBins } ;
+        allocate_memory_matrix( (void*)&data_Noise, 2, dim_sizes_noise, "double" ) ;
+        oNCL.Read_Bkg_Noise( (int)ncid, (strcGlobalParameters*)&glbParam, (int)id_var_noise, (double**)data_Noise ) ;
+    }
 
-        double  ***pr_corr = nullptr ;
-        double  ***pr2     = nullptr ;
-        int     dim_sizes[3] = { glbParam.nEventsAVG, glbParam.nCh, glbParam.nBins } ;
-        allocate_memory_matrix( (void*)&pr_corr, 3, dim_sizes, "double" ) ;
-        allocate_memory_matrix( (void*)&pr2,     3, dim_sizes, "double" ) ;
+    oDL2->oLOp->Lidar_Signals_Corrections( (strcGlobalParameters*)&glbParam, (CMolecularData*)oMolData, (double**)ovlp, (double**)data_Noise, 
+                                            (double***)oDL2->data_File_L0, (double***)pr_corr ) ;
 
-        double  **ovlp = nullptr;
-        int id_var_ovlp ;
-        if ( ( nc_inq_varid ( (int)ncid, "Overlap", (int*)&id_var_ovlp ) ) == NC_NOERR )
+    oDL2->oLOp->Average_in_Time_Lidar_Profiles( (strcGlobalParameters*)&glbParam, (double***)pr_corr, (double***)oDL2->data_File_L2, 
+                                                (int*)glbParam.Raw_Data_Start_Time, (int*)glbParam.Raw_Data_Stop_Time, 
+                                                (int*)glbParam.Raw_Data_Start_Time_AVG, (int*)glbParam.Raw_Data_Stop_Time_AVG ) ;
+
+    if ( glbParam.MonteCarlo_N_SigSet_Err >=1 )
+        oDL2->oLOp->GetStandarError( (strcGlobalParameters*)&glbParam, (double***)pr_corr, 
+                                     (double***)oDL2->data_File_L2, (double***)oDL2->data_File_L2_std ) ;
+
+    // GLUING PROCEDURE (ONLY IF SET IN THE CONFIGURATION FILE) ----------------------------------------------------------------------------------------------
+    // The automatic gluing method (EARLINET SCC Part 1, Section 2.3) is called if the MIN_TOGGLE_RATE_MHZ or MAX_TOGGLE_RATE_MHZ <0.
+    // Error propagation according to Equation (16) is performed on oDL2->data_File_L2_std.
+    // The previous manual method (Licel Manual count-rate thresholding) remains available by configuring MIN_TOGGLE_RATE_MHZ and MAX_TOGGLE_RATE_MHZ >0.
+    // if ( (glbParam.MIN_TOGGLE_RATE_MHZ <0) || (glbParam.MAX_TOGGLE_RATE_MHZ <0 ) )
+    if (
+        ( (glbParam.MAX_TOGGLE_RATE_MHZ < 0) || (glbParam.MIN_TOGGLE_RATE_MHZ < 0) || (glbParam.MIN_TOGGLE_RATE_MHZ > glbParam.MAX_TOGGLE_RATE_MHZ)       ) &&
+        ( ( glbParam.nIndxsToGlue_Low_AN == glbParam.nIndxsToGlue_High_PHO) && (glbParam.nIndxsToGlue_Low_AN > 0) && (glbParam.nIndxsToGlue_High_PHO > 0) )
+       )
+    {
+        oDL2->oLOp->Gluing_Procedure_Automatic( (strcGlobalParameters*)&glbParam, (double***)oDL2->data_File_L2,
+                                                0.9, 1, 2.0, 1.0, (double***)oDL2->data_File_L2_std ) ;
+    }
+    else if
+        (
+        ( (glbParam.MAX_TOGGLE_RATE_MHZ > 0) || (glbParam.MIN_TOGGLE_RATE_MHZ > 0) || (glbParam.MIN_TOGGLE_RATE_MHZ < glbParam.MAX_TOGGLE_RATE_MHZ)       ) &&
+        ( ( glbParam.nIndxsToGlue_Low_AN == glbParam.nIndxsToGlue_High_PHO) && (glbParam.nIndxsToGlue_Low_AN > 0) && (glbParam.nIndxsToGlue_High_PHO > 0) )
+        )
+    {
+        oDL2->oLOp->Gluing_Procedure( (strcGlobalParameters*)&glbParam, (double***)oDL2->data_File_L2 ) ;
+    }
+    // -------------------------------------------------------------------------------------------------------------------------------------------------------
+
+    // SET THE MAXIMUN RANGES FOR THE AVERAGED SIGNALS.
+    for ( int e=0 ; e <glbParam.nEventsAVG_L1 ; e++ )
+    {
+        glbParam.evSel = e ;
+        for ( int c=0 ; c <glbParam.nCh ; c++ )
         {
-            int dim_sizes_ovlp[2] = { glbParam.nCh, glbParam.nBins } ;
-            allocate_memory_matrix( (void*)&ovlp, 2, dim_sizes_ovlp, "double" ) ;
-            oNCL.Read_Overlap( (int)ncid, (strcGlobalParameters*)&glbParam, (int)id_var_ovlp, (double**)ovlp ) ;
-        }
-
-        double  **data_Noise = nullptr;
-        int id_var_noise ;
-        if ( ( nc_inq_varid ( (int)ncid, "Bkg_Noise", (int*)&id_var_noise ) ) == NC_NOERR )
-        {
-            int dim_sizes_noise[2] = { glbParam.nCh, glbParam.nBins } ;
-            allocate_memory_matrix( (void*)&data_Noise, 2, dim_sizes_noise, "double" ) ;
-            oNCL.Read_Bkg_Noise( (int)ncid, (strcGlobalParameters*)&glbParam, (int)id_var_noise, (double**)data_Noise ) ;
-        }
-        printf("\n** L2: Due to numEventsToAvg_PDL1 != numEventsToAvg_PDL2 --> Corrections MUST be applied again from data L0 data **\n") ;
-        oDL2->oLOp->Lidar_Signals_Corrections( (strcGlobalParameters*)&glbParam, (CMolecularData*)oMolData, (double**)ovlp, (double**)data_Noise, 
-                                               (double***)oDL2->data_File_L2, (double***)pr_corr, (double***)pr2 ) ;
-
-        // GLUING PROCEDURE (ONLY IF ITS SET IN THE CONFIGURATION FILE) ------------------------------------------------------
-        oDL2->oLOp->Gluing_Procedure( (strcGlobalParameters*)&glbParam, (CMolecularData*)oMolData, (double***)pr_corr ) ;
-        // -------------------------------------------------------------------------------------------------------------------
-        // COPYING THE CORRECTED, AVERAGED AND GLUED LIDAR SIGNALS TO THE oDL2->pr2 AND oDL2->pr (USED IN THE INVERSION)
-        for ( int e=0 ; e <glbParam.nEventsAVG ; e++ )
-        {
-            for ( int c=0 ; c <glbParam.nCh ; c++ )
-            {
-                if ( (glbParam.DAQ_Type[c] == 0) || (glbParam.DAQ_Type[c] == 1) ) // IF THE CHANNEL c IS ANALOG OR PHOTON-COUNTING -->
-                {
-                    for ( int i=0 ; i<glbParam.nBins ; i++ )
-                        oDL2->pr2[e][c][i] = (double)pr_corr[e][c][i] * pow(glbParam.r[i], 2) ;
-                }
-            }
-        }
-    } // if ( glbParam.numEventsToAvg_PDL1 != glbParam.numEventsToAvg_PDL2 ) // DATA WAS READ FROM L0 --> CORRECTIONS MUST BE APPLIED
-    else // DATA WAS READ FROM L1 (ALREADY CORRECTED)
-    {   // oDL2->data_File_L2 == Raw_Lidar_Data_L1
-
-        oNCL.Read_L1_into_L2( (int)ncid_L1_Data, (strcGlobalParameters*)&glbParam, (CDataLevel_2*)oDL2 ) ;
-
-        printf("\n\n** L2: Due to numEventsToAvg_PDL1 = numEventsToAvg_PDL2 --> Data is taken from L1 group (already corrected) **.\n") ;
-        for ( int e=0 ; e <glbParam.nEventsAVG ; e++ )
-        {
-            for ( int c=0 ; c <glbParam.nCh ; c++ )
-            {
-                if ( (glbParam.DAQ_Type[c] == 0) || (glbParam.DAQ_Type[c] == 1) ) // IF THE CHANNEL c IS ANALOG OR PHOTON-COUNTING -->
-                {
-                    for ( int i=0 ; i<glbParam.nBins ; i++ )
-                        oDL2->pr2[e][c][i] = (double)oDL2->data_File_L2[e][c][i] * pow(glbParam.r[i], 2) ;
-                }
-            }
+            glbParam.chSel = c ;
+            oDL2->oLOp->Find_Max_Mol_Range( (double*)oDL2->data_File_L2[e][c], (strcMolecularData*)&oMolData->dataMol, (strcGlobalParameters*)&glbParam, (int)oDL2->oLOp->avg_Points_Cloud_Mask );
         }
     }
-    //! AT THIS POINT, LIDAR DATA LOADED IN oDL2->data_File_L2 WITH THE AVERAGE SET BY numEventsToAvg_PDL2.
+
+    free_memory_matrix( (void*)&pr_corr, 3, dim_sizes ) ;
+    free_memory_matrix( (void*)&oDL2->data_File_L0, 3, dim_sizes ) ;
+
+    // COPYING THE CORRECTED, AVERAGED AND GLUED LIDAR SIGNALS TO THE oDL2->pr2 AND oDL2->pr (USED IN THE INVERSION)
+    for ( int e=0 ; e <glbParam.nEventsAVG ; e++ )
+    {
+        for ( int c=0 ; c <glbParam.nCh ; c++ )
+        {
+            if ( (glbParam.DAQ_Type[c] == 0) || (glbParam.DAQ_Type[c] == 1) ) // IF THE CHANNEL c IS ANALOG OR PHOTON-COUNTING -->
+            {
+                for ( int i=0 ; i<glbParam.nBins ; i++ )
+                {
+                    oDL2->pr2[e][c][i] = (double)oDL2->data_File_L2[e][c][i] * pow(glbParam.r[i], 2) ;
+                    oDL2->pr [e][c][i] = (double)oDL2->data_File_L2[e][c][i]                         ;
+                }
+            }
+        }
+    } // for ( int e=0 ; e <glbParam.nEventsAVG ; e++ )
 
     printf("\nDone\n") ;
 
@@ -160,12 +185,10 @@ int main( int argc, char *argv[] )
 //* KNOWING THERE ARE AERONET DATA OR NOT, DEFINE THE SYNERGY DATASETS
     oDL2->AllocateMemory_L2( (strcGlobalParameters*)&glbParam ) ;
 
-//----------------------------------------------------------------------------------------------------------------------------
-
 // INVERSION THROUGH ALL THE AVERAGED LIDAR PROFILES
-    for ( int c =0 ; c <glbParam.nCh_to_process_L2 ; c++)
+    for ( int c =0 ; c <glbParam.nCh_to_process_L2 ; c++ )
     {
-        glbParam.indxCh_to_process = c ; // indxCh_to_process: [0-(nCh_to_process_L2-1)]
+        glbParam.indxCh_to_process = c ; // indxCh_to_process: [0-(nCh_to_process_L2 -1)]
         printf( "\n\n\n ======================================= L2 Processing: %d nm =======================================", glbParam.iLambda[glbParam.indxWL_PDL2[glbParam.indxCh_to_process]] ) ;
         for ( int ch=0 ; ch<glbParam.nCh ; ch++ )
         {
@@ -180,32 +203,31 @@ int main( int argc, char *argv[] )
                     time_t tt ;
                     char formatted_time_start[30], formatted_time_stop[30];
                     struct tm *utc_tm ;
-                    tt = (time_t)oDL2->Start_Time_AVG_L2[t] ;
+                    tt = (time_t)glbParam.Raw_Data_Start_Time_AVG[t] ;
                     utc_tm = gmtime( (const time_t*)(&tt) ) ;
                     strftime(formatted_time_start, sizeof(formatted_time_start), "%H:%M:%S", utc_tm);
-                    tt = (time_t)oDL2->Stop_Time_AVG_L2[t] ;
+                    tt = (time_t)glbParam.Raw_Data_Stop_Time_AVG[t] ;
                     utc_tm = gmtime( (const time_t*)(&tt) ) ;
                     strftime(formatted_time_stop, sizeof(formatted_time_stop), "%H:%M:%S", utc_tm);
-                    printf("\n-----------\n\nInverting:\t Event indx/max_indx: %d/%d (%s - %s UTC) \t Channel: %d \t Wavelenght: %d nm \t Zenith: %lf", t, (glbParam.nEventsAVG-1) , formatted_time_start, formatted_time_stop, glbParam.chSel, glbParam.iLambda[glbParam.chSel], oMolData->dataMol.zenith ) ;
+
+                    const char *color_wl = "\033[0m";
+                    if (glbParam.iLambda[glbParam.chSel] < 400)
+                        color_wl = "\033[34m"; // Blue (< 400 nm)
+                    else if (glbParam.iLambda[glbParam.chSel] <= 800)
+                        color_wl = "\033[32m"; // Green (400 - 800 nm)
+                    else
+                        color_wl = "\033[31m"; // Red (> 800 nm)
+                    printf("\n\n--------------------------------------------------------------------------------------------------------------\n") ;
+                    printf("\n%sInverting:\t Event indx/max_indx: %d/%d (%s - %s UTC) \t Channel: %d \t Wavelenght: %d nm \t Zenith: %lf\033[0m", color_wl, t, (glbParam.nEventsAVG-1) , formatted_time_start, formatted_time_stop, glbParam.chSel, glbParam.iLambda[glbParam.chSel], oMolData->dataMol.zenith ) ;
 
                     printf("\n") ;
                     oDL2->dzr = oMolData->dataMol.dzr ;
-                    ReadAnalysisParameter( (char*)glbParam.FILE_PARAMETERS, (const char*)"MonteCarlo_N_SigSet_Err", (const char*)"int", (int*)&glbParam.MonteCarlo_N_SigSet_Err ) ;
 
-                    if ( glbParam.MonteCarlo_N_SigSet_Err >=1 )
-                    {
-                        printf("\nInverting w/Error Analysis:\t Event: %d (%d) \t Channel: %d \t Wavelenght: %d ", t, oDL2->Start_Time_AVG_L2[t], glbParam.chSel, glbParam.iLambda[glbParam.chSel]) ;
-                            oDL2->MonteCarloRandomError( (strcGlobalParameters*)&glbParam, (strcMolecularData*)&oMolData->dataMol ) ;
-                    }
-                    else
-                    {
-                        oDL2->FernaldInversion( (strcGlobalParameters*)&glbParam, (strcMolecularData*)&oMolData->dataMol ) ;
-
-                        // if ( glbParam.indxWL_Raman >=0  ) 
-                        // {
-                        //     oDL2->Raman_Inversion ( (strcGlobalParameters*)&glbParam, (strcMolecularData*)&oMolData->dataMol ) ;
-                        // }
-                    }
+                    oDL2->FernaldInversion( (strcGlobalParameters*)&glbParam, (strcMolecularData*)&oMolData->dataMol ) ;
+                    // if ( glbParam.indxWL_Raman >=0  ) 
+                    // {
+                    //     oDL2->Raman_Inversion ( (strcGlobalParameters*)&glbParam, (strcMolecularData*)&oMolData->dataMol ) ;
+                    // }
                 } // for ( int t=0 ; t <glbParam.nEventsAVG ; t++ )
             } // if ( glbParam.indxWL_PDL2[glbParam.indxCh_to_process] == ch )
         } // for ( int ch=0 ; ch<glbParam.nCh ; ch++ )
@@ -214,7 +236,10 @@ int main( int argc, char *argv[] )
     printf("\n\n\t \033[34m Lidar Analisys PDL2 Done\033[0m\n\n") ;  // BLUE
     printf( "\n\n\033[32mSaving the NetCDF file\033[0m %s\n", glbParam.Path_File_Out ) ;  // GREEN
 
-    oNCL.Save_LALINET_NCDF_PDL2( (char*)glbParam.Path_File_Out, (strcGlobalParameters*)&glbParam, (CDataLevel_2*)oDL2 ) ;
+    if ( glbParam.MonteCarlo_N_SigSet_Err >= 1 )
+        oNCL.Save_LALINET_NCDF_PDL2( (char*)glbParam.Path_File_Out, (strcGlobalParameters*)&glbParam, (CDataLevel_2*)oDL2, (CMolecularData*)oMolData, (strcErrorSignalSet*)&oDL2->errSigSet ) ;
+    else
+        oNCL.Save_LALINET_NCDF_PDL2( (char*)glbParam.Path_File_Out, (strcGlobalParameters*)&glbParam, (CDataLevel_2*)oDL2, (CMolecularData*)oMolData ) ;
     
     // ADD AERONET DATA GROUP
     printf("\n\033[32m====================> ADDING AERONET DATA GROUP TO THE NETCDF OUTPUT FILE <====================\033[0m\n") ;
@@ -231,7 +256,6 @@ int main( int argc, char *argv[] )
             oNCL.Add_Angstrom_to_NETCDF( (char*)glbParam.Path_File_Out, (strcGlobalParameters*)&glbParam, (CDataLevel_2*)oDL2 ) ;
         }
     }
-
 
     printf("\n\n\033[34m---- lidarAnalisys_PDL2 (END) -----------------------------------------------------------------------------\033[0m\n\n") ; // BLUE
 	return 0 ;

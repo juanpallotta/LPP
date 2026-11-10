@@ -3,6 +3,12 @@
 #include "lidarMathFunc.hpp"
 #include "CMolecularData.hpp"
 #include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <strings.h>
+#include <vector>
+#include <algorithm>
+#include <functional>
 
 CLidar_Operations::CLidar_Operations(strcGlobalParameters *glbParam) 
 {
@@ -74,6 +80,10 @@ void CLidar_Operations::BiasCorrection(double *pr, strcGlobalParameters *glbPara
     printf("\n CLidar_Operations::BiasCorrection(): BkgCorrMethod = %s but MEAN method is used.' \n", glbParam->BkgCorrMethod);
     Bias_Substraction_Mean((double *)pr, (strcMolecularData*)&oMolData->dataMol, (strcGlobalParameters *)glbParam, (double *)pr);
   }
+  // printf( "\nBias Correction ====> \n"
+  //         "    dataMol->last_Indx_Bkg_Low= %d\n"
+  //         "    dataMol->last_Indx_Bkg_High= %d\n", oMolData->dataMol.last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel], 
+  //         oMolData->dataMol.last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] ) ;
 }
 
 void CLidar_Operations::Bias_Substraction_Auto(double *pr, CMolecularData *oMolData, strcGlobalParameters *glbParam, double *pr_noBias, double *Bias_Pr) 
@@ -174,6 +184,7 @@ void CLidar_Operations::Bias_Substraction_Auto(double *pr, CMolecularData *oMolD
     pr_noBias[i] = (pr[i] - *Bias_Pr);
 }
 
+/*
 void CLidar_Operations::Find_Max_Range(double *pr, strcMolecularData *dataMol, strcGlobalParameters *glbParam) 
 {
   dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] = -1;
@@ -276,8 +287,8 @@ void CLidar_Operations::Find_Max_Range(double *pr, strcMolecularData *dataMol, s
 
   printf("CLidar_Operations::Find_Max_Range() --> ev: %d \n\t\t\t dataMol->last_Indx_Mol_Low[m]= %lf \t dataMol->last_Indx_Mol_High[m]= %lf \n\t\t\t dataMol->last_Indx_Bkg_Low[m]= %lf \t dataMol->last_Indx_Bkg_High[m]= %lf \n",
       glbParam->evSel, dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel] * glbParam->dzr, dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] * glbParam->dzr, dataMol->last_Indx_Bkg_Low[glbParam->evSel][glbParam->chSel] * glbParam->dzr, dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] * glbParam->dzr);
-} // void CLidar_Operations::Find_Max_Range( double *pr, double *prMol,
-  // strcGlobalParameters *glbParam )
+} // void CLidar_Operations::Find_Max_Range( double *pr, double *prMol, strcGlobalParameters *glbParam )
+*/
 
 void CLidar_Operations::Find_Max_Mol_Range(double *pr, strcMolecularData *dataMol, strcGlobalParameters *glbParam, int avg_points) 
 {
@@ -285,6 +296,9 @@ void CLidar_Operations::Find_Max_Mol_Range(double *pr, strcMolecularData *dataMo
   dataMol->last_Indx_Mol_High [glbParam->evSel][glbParam->chSel] = (int)-1;
   dataMol->last_Range_Mol_Low [glbParam->evSel][glbParam->chSel] = (double)-1.0;
   dataMol->last_Range_Mol_High[glbParam->evSel][glbParam->chSel] = (double)-1.0;
+
+  glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] = (int)   -1   ;
+  glbParam->rEndSig_ev_ch   [glbParam->evSel][glbParam->chSel] = (double)-1.0 ;
 
   // IF THE BACKGROUND RANGES ARE SET IN AUTOMATIC MODE: RESET THE VARIABLES
   if ((glbParam->range_Bkg_Start < 0) || (glbParam->range_Bkg_Stop < 0) || (glbParam->range_Bkg_Start > glbParam->range_Bkg_Stop))
@@ -299,7 +313,6 @@ void CLidar_Operations::Find_Max_Mol_Range(double *pr, strcMolecularData *dataMo
     dataMol->last_Range_Bkg_Low [glbParam->evSel][glbParam->chSel] = (double)glbParam->range_Bkg_Start;
     dataMol->last_Range_Bkg_High[glbParam->evSel][glbParam->chSel] = (double)glbParam->range_Bkg_Stop;
   }
-
   double bkg_mean = (double)0.0;
   double bkg_std = (double)0.0;
 
@@ -317,7 +330,6 @@ void CLidar_Operations::Find_Max_Mol_Range(double *pr, strcMolecularData *dataMo
     bkg_std = bkg_std + (pr[j] - bkg_mean) * (pr[j] - bkg_mean);
   bkg_std = bkg_std / 100;
   bkg_std = sqrt(bkg_std);
-
   // CHECK IF THE BACKGROUND HAS BEEN ALREADY CORRECTED
   memset((double *)pr_misc, 0, sizeof(double) * glbParam->nBins_Ch[glbParam->chSel]);
   // if ( ((bkg_mean+bkg_std) >0) && ((bkg_mean-bkg_std) <0) ) // BACKGROUND ALREADY CORRECTED 	
@@ -333,8 +345,9 @@ void CLidar_Operations::Find_Max_Mol_Range(double *pr, strcMolecularData *dataMo
       prS[i] = (double)pr_misc[i];
 
   findIndxFirstNeg( (double *)prS, (int)glbParam->indxInitSig, (int)(glbParam->nBins_Ch_eff[glbParam->chSel] - 1), (int *)(&dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel]), (double *)&bkg_mean);
-  glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] = dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel];
-  glbParam->rEndSig_ev_ch[glbParam->evSel][glbParam->chSel] = glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] * glbParam->dr;
+
+  glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] = dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] ;
+  glbParam->rEndSig_ev_ch   [glbParam->evSel][glbParam->chSel] = glbParam->indxEndSig_ev_ch [glbParam->evSel][glbParam->chSel] * glbParam->dr ;
 
   dataMol->last_Indx_Mol_Low[glbParam->evSel][glbParam->chSel]   = (int)dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] - (int)round(1000 / glbParam->dr);
   dataMol->last_Range_Mol_High[glbParam->evSel][glbParam->chSel] = (double)(dataMol->last_Indx_Mol_High[glbParam->evSel][glbParam->chSel] * glbParam->dzr);
@@ -423,13 +436,6 @@ void CLidar_Operations::Find_Ref_Range( double *pr2_i, strcGlobalParameters *glb
 
 void CLidar_Operations::Layer_Mask(const double *pr, strcMolecularData *dataMol,  strcGlobalParameters *glbParam) 
 {
-  // fitParam.indxInitFit = (int)round((glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] + glbParam->nBins_Ch[glbParam->chSel]) /2);
-  // fitParam.indxEndFit  = glbParam->nBins_Ch[glbParam->chSel] - 1  ;
-  // fitParam.nFit = fitParam.indxEndFit - fitParam.indxInitFit + 1 ;
-  // double  rayFit_gap = 0.0 ;
-  // int     indxMax = 0 ;
-  // findIndxMax( (double*)&pr[0], (int)fitParam.indxInitFit, (int)fitParam.indxEndFit, (int*)&indxMax, (double*)&rayFit_gap ) ;
-
   // pr IS ALREADY BACKGROUND CORRECTED
   if (avg_Points_Cloud_Mask > 1) 
   {
@@ -458,15 +464,12 @@ void CLidar_Operations::Layer_Mask(const double *pr, strcMolecularData *dataMol,
   fitParam.indxInitFit = (int)round((glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] + glbParam->nBins_Ch[glbParam->chSel]) /2);
   fitParam.indxEndFit  = glbParam->nBins_Ch[glbParam->chSel] - 1  ;
   fitParam.nFit = fitParam.indxEndFit - fitParam.indxInitFit + 1 ;
-  // for (int j = fitParam.indxInitFit; j <= fitParam.indxEndFit; j++)
-  //   fitParam.std += pow(prS[j], 2); // prS IS ALREADY BACGROUND CORRECTED THATS WHY THE MEAN IS NOT SUBSTRACTED TO THE prS.
-  // fitParam.std = sqrt(fitParam.std / (fitParam.nFit - 1));
 
   double  rayFit_gap_1 = 0.0 ;
-  int     indxMax = 0 ;
-  findIndxMax( (double*)&prS[0], (int)fitParam.indxInitFit, (int)fitParam.indxEndFit, (int*)&indxMax, (double*)&rayFit_gap_1 ) ;
+  int     indx = 0 ;
+  findIndxMax( (double*)&prS[0], (int)fitParam.indxInitFit, (int)fitParam.indxEndFit, (int*)&indx, (double*)&rayFit_gap_1 ) ;
   double  rayFit_gap_2 = 0.0 ;
-  findIndxMin( (double*)&prS[0], (int)fitParam.indxInitFit, (int)fitParam.indxEndFit, (int*)&indxMax, (double*)&rayFit_gap_2 ) ;
+  findIndxMin( (double*)&prS[0], (int)fitParam.indxInitFit, (int)fitParam.indxEndFit, (int*)&indx, (double*)&rayFit_gap_2 ) ;
   double rayFit_gap = rayFit_gap_1 + fabs( (long double) rayFit_gap_2)  ;
 
   // SET THE INITIAL FITTING RANGES FOR THE LAYER DETECTION ALGORITHM
@@ -807,20 +810,12 @@ void CLidar_Operations::Bias_Substraction_Mean(double *sig, strcMolecularData *d
   {
     if (glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] < 0)
       Find_Max_Mol_Range((double *)sig, (strcMolecularData *)dataMol, (strcGlobalParameters *)glbParam, (int)avg_Points_Cloud_Mask);
-    // printf( "\nBias_Substraction_Mean() ====> \n
-    // dataMol->last_Indx_Mol_Low[m]= %lf\n dataMol->last_Indx_Mol_High[m]=
-    // %lf\n dataMol->last_Indx_Bkg_Low[m]= %lf\n
-    // dataMol->last_Indx_Bkg_High[m]= %lf\n", 					dataMol->last_Indx_Mol_Low
-    // *glbParam->dzr, dataMol->last_Indx_Mol_High *glbParam->dzr,
-    // dataMol->last_Indx_Bkg_Low *glbParam->dzr, dataMol->last_Indx_Bkg_High
-    // *glbParam->dzr ) ;
   }
   else
   { // BACKGROUND RANGE IS SET BY THE USER
     dataMol->last_Indx_Bkg_Low [glbParam->evSel][glbParam->chSel] = (int)round(glbParam->range_Bkg_Start / glbParam->dr);
     dataMol->last_Indx_Bkg_High[glbParam->evSel][glbParam->chSel] = (int)round(glbParam->range_Bkg_Stop  / glbParam->dr);
   }
-
   double bkgMean = 0.0;
 
   // IF Find_Max_Mol_Range() DETECTED MODULATED SIGNAL AT THE END OF THE TRACK.
@@ -852,6 +847,7 @@ void CLidar_Operations::Bias_Substraction_Mean(double *sig, strcMolecularData *d
   // *glbParam->dzr ) ;
 }
 
+// ! ELIMINAR!!!!
 void CLidar_Operations::Bias_Substraction_MolFit(CMolecularData *oMolData, const double *prEl, strcGlobalParameters *glbParam, double *pr_no_DarkCur) 
 {
   if ((glbParam->range_Bkg_Start < 0) || (glbParam->range_Bkg_Stop < 0) || (glbParam->range_Bkg_Start > glbParam->range_Bkg_Stop)) 
@@ -906,6 +902,7 @@ void CLidar_Operations::Average_in_Time_Lidar_Profiles( strcGlobalParameters *gl
     {
       for (int b = 0; b < glbParam->nBins; b++) 
       {
+        dataFile_AVG[fC][c][b] = (double)0.0;
         for (int t = 0; t < glbParam->numEventsToAvg; t++) 
         {
           dataFile_AVG[fC][c][b] = (double)dataFile_AVG[fC][c][b] +  dataFile[fC * glbParam->numEventsToAvg + t][c][b];
@@ -919,8 +916,8 @@ void CLidar_Operations::Average_in_Time_Lidar_Profiles( strcGlobalParameters *gl
         }
         if (glbParam->DAQ_Type[c] == 0) // IF IS A PHOTON-CURRENT CHANNEL, THE SIGNALS HAVE TO BE AVERAGED
           dataFile_AVG[fC][c][b] = (double)(dataFile_AVG[fC][c][b] / glbParam->numEventsToAvg);
-      }
-    } // for ( int c=0 ; c <glbParam->nCh ; c++ )
+      } // for (int b = 0; b < glbParam->nBins; b++)
+    } // for (int c = 0; c < glbParam->nCh; c++)
 
     for (int t = 0; t < glbParam->numEventsToAvg; t++) 
     {
@@ -933,29 +930,53 @@ void CLidar_Operations::Average_in_Time_Lidar_Profiles( strcGlobalParameters *gl
     glbParam->aZenithAVG     [fC] = glbParam->aZenithAVG     [fC] / glbParam->numEventsToAvg ;
     glbParam->temp_K_agl_AVG [fC] = glbParam->temp_K_agl_AVG [fC] / glbParam->numEventsToAvg ;
     glbParam->pres_Pa_agl_AVG[fC] = glbParam->pres_Pa_agl_AVG[fC] / glbParam->numEventsToAvg ;
-    // printf("\n CLidar_Operations::Average_in_Time_Lidar_Profiles() -->
-    // glbParam->aZenithAVG[%d]= %lf\n", fC, glbParam->aZenithAVG[fC] ) ;
   } // for ( int fC=0 ; fC <glbParam->nEventsAVG ; fC++ )
 }
 
-// VERSION CON LA APLICACION DE DARK CURRENT ANTES DE LAS DEMAS CORRECCIONES
-void CLidar_Operations::Lidar_Signals_Corrections( strcGlobalParameters *glbParam, CMolecularData *oMolData, double **ovlp, double **data_Noise, double ***data_File_Lx, double ***pr_corr, double ***pr2) 
+void CLidar_Operations::GetStandarError( strcGlobalParameters *glbParam, double ***dataFile_corr, double ***dataFile_AVG, double ***data_File_std )
 {
-  // strcLidarSignal evSig;
-  bool *ch_offset_corrected = (bool *)new bool[glbParam->nCh];
+  if (data_File_std == nullptr)
+    return;
 
-  for (int c = 0; c < glbParam->nCh; c++)
-    ch_offset_corrected[c] = false;
+  for (int fC = 0; fC < glbParam->nEventsAVG; fC++) 
+  {
+    for (int c = 0; c < glbParam->nCh; c++)
+    {
+      for (int b = 0; b < glbParam->nBins; b++) 
+      {
+        data_File_std[fC][c][b] = (double)0.0;
+        if (glbParam->numEventsToAvg > 1)
+        {
+          for (int t = 0; t < glbParam->numEventsToAvg; t++)
+          {
+            if (glbParam->DAQ_Type[c] == 0)
+            { // IF IT IS A PHOTON CURRENT CHANNEL, PERFORM THE STANDARD ERROR OF THE SIGNAL
+              double diff = (double)dataFile_corr[fC * glbParam->numEventsToAvg + t][c][b] - (double)dataFile_AVG[fC][c][b];
+              data_File_std[fC][c][b] += diff * diff ;
+            }
+          }
+          if ( glbParam->DAQ_Type[c] == 0 ) // ANALOG CHANNEL --> GET THE STANDARD ERROR
+            data_File_std[fC][c][b] = (double)sqrt( data_File_std[fC][c][b] / (glbParam->numEventsToAvg *(glbParam->numEventsToAvg - 1)) ) ;
+          else if ( glbParam->DAQ_Type[c] == 1 ) // PHOTON COUNTING CHANNEL
+            data_File_std[fC][c][b] = (double)sqrt( dataFile_AVG[fC][c][b] ) /glbParam->numEventsToAvg ; // dataFile_AVG[fC][c][b] -> SUM, NOT THE AVERAGE OF THE PHTONS
+        }
+        else 
+          printf("\nErrors are not computed due to numEventsToAvg = %d in the setting file %s\n", glbParam->numEventsToAvg_PDL1, glbParam->FILE_PARAMETERS ) ;
+      } // for (int b = 0; b < glbParam->nBins; b++)
+    } // for (int c = 0; c < glbParam->nCh; c++)
+  } // for (int fC = 0; fC < glbParam->nEventsAVG; fC++)
+}
 
-  // GetMem_evSig((strcLidarSignal *)&evSig, (strcGlobalParameters *)glbParam);
-
+// VERSION CON LA APLICACION DE DARK CURRENT ANTES DE LAS DEMAS CORRECCIONES
+void CLidar_Operations::Lidar_Signals_Corrections( strcGlobalParameters *glbParam, CMolecularData *oMolData, double **ovlp, double **data_Noise, double ***data_File_Lx, double ***pr_corr )
+{
   ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"PHO_MAX_COUNT_MHz", (const char *)"double", (double *)&glbParam->PHO_MAX_COUNT_MHz);
   ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"BkgCorrMethod"    , (const char *)"string", (char*   )glbParam->BkgCorrMethod, sizeof(glbParam->BkgCorrMethod));
 
-  for (int e = 0; e < glbParam->nEventsAVG; e++) 
+  for (int e = 0; e < glbParam->nEvents ; e++) // THE CORRECTIONS ARE ALWAYS APPLIED OVER THE RAW DATA (WITH glbParam->nEvents ELEMENTS)
   {
     glbParam->evSel = e;
-    printf("\n\n\n====================================> Applying corrections to the lidar event number: %d/%d (zenith: %lf deg) <===========================\n", glbParam->evSel, (glbParam->nEventsAVG - 1), glbParam->aZenithAVG[e]);
+    printf("\n\n\n====================================> Applying corrections to the lidar event number: %d/%d (zenith: %lf deg) <===========================\n", glbParam->evSel, (glbParam->nEvents - 1), glbParam->aZenith[e]);
     for (int c = 0; c < glbParam->nCh; c++) 
     {
       glbParam->chSel = (int)c;
@@ -985,13 +1006,16 @@ void CLidar_Operations::Lidar_Signals_Corrections( strcGlobalParameters *glbPara
       // -------------------------------------------------------------
       if (glbParam->is_Dark_Current_Loaded == true) 
       {
+        printf("| Dark-current | ");
         for (int i = 0; i < glbParam->nBins; i++)
           pr_corr[e][c][i] = (double)(data_File_Lx[e][c][i] - data_Noise[c][i]);
-      } else 
+      } 
+      else 
       {
         for (int i = 0; i < glbParam->nBins; i++)
           pr_corr[e][c][i] = (double)data_File_Lx[e][c][i];
       }
+
       // OFFSET CORRECTIONS
       // ------------------------------------------------------------------------
       // PHOTON-CURRENT SIGNALS --> THE SIGNAL HAVE TO MOVE *BACKWARD*
@@ -1014,7 +1038,7 @@ void CLidar_Operations::Lidar_Signals_Corrections( strcGlobalParameters *glbPara
         for (int b = glbParam->nBins_Ch_eff[c]; b < glbParam->nBins_Ch[c]; b++)
           pr_corr[e][c][b] = (double)0.0;
       } // if (glbParam->indxOffset[c] >= 0)
-      else  // glbParam->indxOffset[c] >=0 // PHOTON-COUNTING SIGNALS --> THE SIGNAL HAVE SHIFTED glbParam->indxOffset[c] BINS TO THE RIGHT
+      else  // glbParam->indxOffset[c] >=0 // PHOTON-COUNTING SIGNALS --> THE SIGNAL MUST BE SHIFTED glbParam->indxOffset[c] BINS TO THE RIGHT
       {
         for (int b = (glbParam->nBins_Ch[c] - 1); b >= (-1 * glbParam->indxOffset[c]); b--)
           pr_corr[e][c][b] = (double)pr_corr[e][c][b + glbParam->indxOffset[c]]; // pr_corr[e][c][b] = (double)evSig.pr_no_DarkCur[b + glbParam->indxOffset[c]] ;
@@ -1048,61 +1072,35 @@ void CLidar_Operations::Lidar_Signals_Corrections( strcGlobalParameters *glbPara
           for (int i = 0; i < glbParam->nBins; i++)
             pr_corr[e][c][i] = (double)((double)pr_corr[e][c][i] / (double)(ovlp[c][i]));
         }
-        // BIAS CORRECTION
-        // FIND THE MAXIMUM MOLECULAR RANGE IF IT HAS NOT BEEN SEARCHED BEFORE
-        if (glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] < 0)
-          Find_Max_Mol_Range( (double*)pr_corr[e][c], (strcMolecularData*)&oMolData->dataMol, (strcGlobalParameters*)glbParam, (int)avg_Points_Cloud_Mask );
 
-        printf("| Bias |  ");
+        // BIAS CORRECTION
         BiasCorrection((double *)&pr_corr[e][c][0], (strcGlobalParameters *)glbParam, (CMolecularData*)oMolData);
       } // if ( (glbParam->DAQ_Type[c] == 0) || (glbParam->DAQ_Type[c] == 1) )
-
       // LOAD IN THE RETURNED VARIABLES pr_corr AND pr2 THE CORRECTED SIGNALS
-      for (int i = 0; i < glbParam->nBins; i++)
-        pr2[e][c][i] = (double)pr_corr[e][c][i] * pow(glbParam->r[i], 2);
+      // for (int i = 0; i < glbParam->nBins; i++)
+      //   pr2[e][c][i] = (double)pr_corr[e][c][i] * pow(glbParam->r[i], 2);
     } // for ( int c=0 ; c <glbParam->nCh ; c++ )
   } // for ( int e=0 ; e <glbParam->nEventsAVG ; e++ )b
-
-  
-
-
 }
 
-void CLidar_Operations::Gluing_Procedure(strcGlobalParameters *glbParam, CMolecularData *oMolData, double ***pr_corr) 
+void CLidar_Operations::Gluing_Procedure(strcGlobalParameters *glbParam, double ***data_File_L1) 
 {
-  glbParam->indx_gluing_Low_AN   = (int *)new int[glbParam->nCh];
-  glbParam->indx_gluing_High_PHO = (int *)new int[glbParam->nCh];
-
-  ReadAnalysisParameter( (char *)glbParam->FILE_PARAMETERS, (const char *)"MAX_TOGGLE_RATE_MHZ",(const char *)"double", (double *)&glbParam->MAX_TOGGLE_RATE_MHZ);
-  ReadAnalysisParameter( (char *)glbParam->FILE_PARAMETERS, (const char *)"MIN_TOGGLE_RATE_MHZ",(const char *)"double", (double *)&glbParam->MIN_TOGGLE_RATE_MHZ);
-
-  int nIndxsToGlue_Low_AN   = ReadAnalysisParameter( (char *)glbParam->FILE_PARAMETERS, (const char *)"indx_Gluing_Low_AN"  ,(const char *)"int", (int *)glbParam->indx_gluing_Low_AN  );
-  int nIndxsToGlue_High_PHO = ReadAnalysisParameter( (char *)glbParam->FILE_PARAMETERS, (const char *)"indx_Gluing_High_PHO",(const char *)"int", (int *)glbParam->indx_gluing_High_PHO);
   // CHECK IF THE GLUING INFORMATION IS CORRECTLY SET
-
-  if (((nIndxsToGlue_Low_AN == nIndxsToGlue_High_PHO) && (nIndxsToGlue_Low_AN > 0) && (nIndxsToGlue_High_PHO > 0)) &&
+  if ((( glbParam->nIndxsToGlue_Low_AN == glbParam->nIndxsToGlue_High_PHO) && (glbParam->nIndxsToGlue_Low_AN > 0) && (glbParam->nIndxsToGlue_High_PHO > 0)) &&
       ((glbParam->MAX_TOGGLE_RATE_MHZ > 0) && (glbParam->MIN_TOGGLE_RATE_MHZ > 0) && (glbParam->MIN_TOGGLE_RATE_MHZ < glbParam->MAX_TOGGLE_RATE_MHZ))) 
   {
-    printf("\n\n========================================> Gluing <================================================================================\n");
-    for (int c = 0; c < nIndxsToGlue_High_PHO; c++) 
+    printf("\n\n========================================> Fixed Values Gluing <================================================================================\n");
+    for ( int c =0 ; c <glbParam->nIndxsToGlue_High_PHO ; c++ ) 
     {
       glbParam->chSel = c ;
-      if ((glbParam->iLambda[glbParam->indx_gluing_Low_AN[c]] == glbParam->iLambda[glbParam->indx_gluing_High_PHO[c]]) &&
+      if ((glbParam->iLambda [glbParam->indx_gluing_Low_AN[c]] == glbParam->iLambda[glbParam->indx_gluing_High_PHO[c]]) &&
           (glbParam->DAQ_Type[glbParam->indx_gluing_Low_AN[c]] == 0) && (glbParam->DAQ_Type[glbParam->indx_gluing_High_PHO[c]] == 1)) 
       {
-        glbParam->nPair_Ch_to_Glue = nIndxsToGlue_Low_AN;
+        glbParam->nPair_Ch_to_Glue = glbParam->nIndxsToGlue_Low_AN;
         for (int e = 0; e < glbParam->nEventsAVG; e++) 
         {
           glbParam->evSel = e;
-          // Find_Gluing_Ranges( (strcGlobalParameters*)&glbParam, (double***)pr_corr ) ;
-          GluingLidarSignals((strcGlobalParameters*)glbParam, (double***)pr_corr);
-          Find_Max_Mol_Range((double *)pr_corr[e][c], (strcMolecularData *)&oMolData->dataMol, (strcGlobalParameters *)glbParam, (int)avg_Points_Cloud_Mask);
-          // if (glbParam->indx_gluing_Low_AN[c] == glbParam->indxWL_PDL2[0])
-          // {//!!!!!!!! no se que quise hacer aca.
-            // glbParam->chSel = glbParam->indxWL_PDL2[0]; 
-            // oMolData->Fill_dataMol_L2((strcGlobalParameters *)glbParam);
-            // Find_Max_Mol_Range((double *)pr_corr[e][glbParam->indxWL_PDL2[0]], (strcMolecularData *)&oMolData->dataMol, (strcGlobalParameters *)glbParam, (int)avg_Points_Cloud_Mask);
-          // } // if ( glbParam->indx_gluing_Low_AN[c] == glbParam->indxWL_PDL2 )
+          GluingLidarSignals((strcGlobalParameters*)glbParam, (double***)data_File_L1);
         }
       }
       else 
@@ -1116,17 +1114,17 @@ void CLidar_Operations::Gluing_Procedure(strcGlobalParameters *glbParam, CMolecu
   else 
   {
     printf("\nGluing was *NOT* performed due to its configuration variables in: %s", glbParam->FILE_PARAMETERS);
-    if (nIndxsToGlue_Low_AN < 0)
+    if (glbParam->nIndxsToGlue_Low_AN < 0)
       printf("\n\t Variable indx_Gluing_Low_AN is commented or not set in setting file.");
-    if (nIndxsToGlue_High_PHO < 0)
+    if (glbParam->nIndxsToGlue_High_PHO < 0)
       printf("\n\t Variable indx_Gluing_High_PHO is commented or not set in setting file.");
-    if ((nIndxsToGlue_Low_AN != nIndxsToGlue_High_PHO) && (nIndxsToGlue_Low_AN > 0) && (nIndxsToGlue_High_PHO > 0))
+    if ((glbParam->nIndxsToGlue_Low_AN != glbParam->nIndxsToGlue_High_PHO) && (glbParam->nIndxsToGlue_Low_AN > 0) && (glbParam->nIndxsToGlue_High_PHO > 0))
       printf("\n\t Different numbers of elements in the arrarys indx_Gluing_Low_AN and indx_Gluing_High_PHO");
     printf("\n\t NO gluing is applied for this analysis.\n\n");
   }
 }
 
-void CLidar_Operations::GluingLidarSignals(strcGlobalParameters *glbParam, double ***pr_corr) 
+void CLidar_Operations::GluingLidarSignals(strcGlobalParameters *glbParam, double ***data_File_L1) 
 {
   double MHz_Max, MHz_Min, a;
   int indx_MHz_Max, indx_MHz_Min;
@@ -1135,8 +1133,8 @@ void CLidar_Operations::GluingLidarSignals(strcGlobalParameters *glbParam, doubl
   glbParam->nBinsBkg = 1000 ; //! ELIMINAR
   for (int c = 0; c < glbParam->nPair_Ch_to_Glue; c++) 
   {
-    findIndxMin((double *)&pr_corr[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][0], (glbParam->nBins_Ch[glbParam->chSel] - 1 - glbParam->nBinsBkg), (glbParam->nBins_Ch[glbParam->chSel] - 1), (int *)&indx_MHz_Min, (double *)&MHz_Min);
-    findIndxMax((double *)&pr_corr[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][0], 0, (glbParam->nBins_Ch[glbParam->chSel] - 1), (int *)&indx_MHz_Max, (double *)&MHz_Max);
+    findIndxMin((double *)&data_File_L1[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][0], (glbParam->nBins_Ch[glbParam->chSel] - 1 - glbParam->nBinsBkg), (glbParam->nBins_Ch[glbParam->chSel] - 1), (int *)&indx_MHz_Min, (double *)&MHz_Min);
+    findIndxMax((double *)&data_File_L1[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][0], 0, (glbParam->nBins_Ch[glbParam->chSel] - 1), (int *)&indx_MHz_Max, (double *)&MHz_Max);
 
     if ((MHz_Min <= glbParam->MIN_TOGGLE_RATE_MHZ) && (MHz_Max >= glbParam->MAX_TOGGLE_RATE_MHZ)) 
     {
@@ -1144,14 +1142,14 @@ void CLidar_Operations::GluingLidarSignals(strcGlobalParameters *glbParam, doubl
       // CORRECTED PHOTON COUNTING VALUES HIGHER THAN MAX_TOGGLE_RATE_MHZ
       memset(dummy, 0, (sizeof(double) * glbParam->nBins_Ch[glbParam->chSel]));
       for (int b = 0; b < glbParam->nBins_Ch[glbParam->chSel]; b++)
-        dummy[b] = fabs(pr_corr[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][b] - glbParam->MAX_TOGGLE_RATE_MHZ);
+        dummy[b] = fabs(data_File_L1[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][b] - glbParam->MAX_TOGGLE_RATE_MHZ);
       findIndxMin((double *)&dummy[0], 0, indx_MHz_Max, (int *)&indxs_fit[0], (double *)&a); // indxs_fit[0] DISCARDED
       findIndxMin((double *)&dummy[0], indx_MHz_Max, (glbParam->nBins_Ch[glbParam->chSel] - 1), (int *)&indxs_fit[1], (double *)&a);
 
       // CORRECTED PHOTON COUNTING VALUES LOWER THAN MIN_TOGGLE_RATE_MHZ
       memset(dummy, 0, (sizeof(double) * glbParam->nBins_Ch[glbParam->chSel]));
       for (int b = 0; b < glbParam->nBins_Ch[glbParam->chSel]; b++)
-        dummy[b] = fabs(pr_corr[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][b] - glbParam->MIN_TOGGLE_RATE_MHZ);
+        dummy[b] = fabs(data_File_L1[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][b] - glbParam->MIN_TOGGLE_RATE_MHZ);
       findIndxMin((double *)&dummy[0], indxs_fit[1], (glbParam->nBins_Ch[glbParam->chSel] - 1), (int *)&indxs_fit[2], (double *)&a);
 
       memset(dummy, 0, (sizeof(double) * glbParam->nBins));
@@ -1162,7 +1160,7 @@ void CLidar_Operations::GluingLidarSignals(strcGlobalParameters *glbParam, doubl
 
       if (indxs_fit[1] < indxs_fit[2]) 
       {
-        Fit((double *)&pr_corr[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][0], (double *)&pr_corr[glbParam->evSel][glbParam->indx_gluing_Low_AN[c]][0], glbParam->nBins_Ch[glbParam->chSel], "wB", "all", (strcFitParam *)&fitParam, (double *)dummy);
+        Fit((double *)&data_File_L1[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][0], (double *)&data_File_L1[glbParam->evSel][glbParam->indx_gluing_Low_AN[c]][0], glbParam->nBins_Ch[glbParam->chSel], "wB", "all", (strcFitParam *)&fitParam, (double *)dummy);
       }
       else 
       {
@@ -1173,9 +1171,9 @@ void CLidar_Operations::GluingLidarSignals(strcGlobalParameters *glbParam, doubl
       // dummy: ANALOG SIGNAL FITTED TO THE PHOTON-COUNTING SIGNAL IN THE RANGES
       // indxs_fit[1]-indxs_fit[2]
       for (int b = 0; b < indxs_fit[1]; b++)
-        pr_corr[glbParam->evSel][glbParam->indx_gluing_Low_AN[c]][b] = (double)dummy[b];
+        data_File_L1[glbParam->evSel][glbParam->indx_gluing_Low_AN[c]][b] = (double)dummy[b];
       for (int b = indxs_fit[1]; b < glbParam->nBins_Ch[glbParam->chSel]; b++)
-        pr_corr[glbParam->evSel][glbParam->indx_gluing_Low_AN[c]][b] = (double)pr_corr[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][b];
+        data_File_L1[glbParam->evSel][glbParam->indx_gluing_Low_AN[c]][b] = (double)data_File_L1[glbParam->evSel][glbParam->indx_gluing_High_PHO[c]][b];
 
     } // if ( (MHz_Min <= glbParam->MIN_TOGGLE_RATE_MHZ) && (MHz_Max >=
       // glbParam->MAX_TOGGLE_RATE_MHZ) )
@@ -1212,6 +1210,699 @@ void CLidar_Operations::Find_Gluing_Ranges(strcGlobalParameters *glbParam, doubl
   double a;
   findIndxMin((double *)&dummy[0], 0, glbParam->nBins_Ch[glbParam->chSel] - 1, (int *)&indx_Min, (double *)&a);
   printf("\nBest fitting range for the gluing: %lf - %lf m\n", (glbParam->indxInitSig + indx_Min) * glbParam->dzr, (glbParam->indxInitSig + indx_Min + scanWinSize) * glbParam->dzr);
+}
+
+// ====================================================================================================================
+// AUTOMATIC GLUING ALGORITHM (EARLINET Single Calculus Chain - SCC Part 1, Section 2.3 & Licel Manual Section 9.7)
+// Reference 1: G. D'Amico et al., "EARLINET Single Calculus Chain - overview on methodology and strategy",
+//              Atmos. Meas. Tech., 9, 491-507, 2016. doi:10.5194/amt-9-491-2016
+//              - Section 2.3: "Gluing"
+//              - Section 2.3.1: "First guess of the gluing region" (empirical thresholds on count rate)
+//              - Section 2.3.2: "Optimal gluing region" (Slope test & Stability test, Fig. 3)
+//              - Section 2.3.3: "Signals combination" (Eq. 15 for signal, Eq. 16 for error propagation)
+// Reference 2: Licel GmbH, "Licel Manual: Analysis Example: Gluing Analog and Photon Counting Data", Section 9.7:
+//              - Section 9.7.4: "The glueing algorithm" (Eq. 9.14: linear regression between PC and Analog)
+//              - Section 9.7.5: "Gluing strategy" (Conditions: peak > max_toggle_rate, bkg < min_toggle_rate)
+// ====================================================================================================================
+
+/**
+ * @brief Performs least-squares linear regression through the origin: y = K * x
+ * 
+ * Minimizes sum_{i} (y_i - K * x_i)^2 over the interval [startIdx, endIdx].
+ * Evaluates the slope K and its standard error delta_K according to standard
+ * linear regression through the origin (Taylor, 1997, Chapter 8).
+ * 
+ * Used for:
+ *   - Scaling near-range signal Sn to far-range signal Sf: Sf = K * Sn (SCC Part 1, Sec. 2.3.2)
+ *   - Subregion regressions in stability test: S1 = K1 * Sn, S2 = K2 * Sn (SCC Part 1, Eq. 14)
+ * 
+ * @param x Input independent variable (near-range signal Sn)
+ * @param y Input dependent variable (far-range signal Sf)
+ * @param startIdx Start index of interval (inclusive)
+ * @param endIdx End index of interval (inclusive)
+ * @param K Output slope / normalization factor K
+ * @param delta_K Output standard deviation of slope K
+ * @return true if fit succeeded, false if insufficient points or zero variance
+ */
+bool CLidar_Operations::LinearFitThroughOrigin(const double *x, const double *y, int startIdx, int endIdx, double &K, double &delta_K)
+{
+    int N = endIdx - startIdx + 1;
+    if (N < 2)
+        return false;
+
+    double sum_xy = 0.0;
+    double sum_xx = 0.0;
+
+    for (int i = startIdx; i <= endIdx; i++)
+    {
+        sum_xy += x[i] * y[i];
+        sum_xx += x[i] * x[i];
+    }
+
+    if (sum_xx <= 1e-20)
+        return false;
+
+    K = sum_xy / sum_xx;
+
+    double RSS = 0.0;
+    for (int i = startIdx; i <= endIdx; i++)
+    {
+        double res = y[i] - K * x[i];
+        RSS += res * res;
+    }
+
+    // Residual variance with N-1 degrees of freedom (1 parameter estimated: K)
+    double s2 = RSS / (double)(N - 1);
+    delta_K = sqrt(s2 / sum_xx);
+
+    return true;
+}
+
+/**
+ * @brief Performs least-squares linear regression with intercept: y = k * x + c
+ * 
+ * Evaluates the slope k and its standard error delta_k according to standard
+ * linear regression (Taylor, 1997, Chapter 8).
+ * 
+ * Used for:
+ *   - Evaluating the slope of residuals R = K*Sn - Sf over range z: R = k * z (SCC Part 1, Sec. 2.3.2)
+ *   - Slope test condition: |k| < m * delta_k (for N <= 30)
+ *   - Curvature test condition: |k1 - k2| < m * sqrt(delta_k1^2 + delta_k2^2) (for N > 30, Eq. 13)
+ * 
+ * @param x Input independent variable (range / altitude z)
+ * @param y Input dependent variable (residuals R)
+ * @param startIdx Start index of interval (inclusive)
+ * @param endIdx End index of interval (inclusive)
+ * @param k Output slope k
+ * @param delta_k Output standard deviation of slope k
+ * @param intercept Output intercept c
+ * @return true if fit succeeded, false if insufficient points or zero variance
+ */
+bool CLidar_Operations::LinearFitSlope(const double *x, const double *y, int startIdx, int endIdx, double &k, double &delta_k, double &intercept)
+{
+    int N = endIdx - startIdx + 1;
+    if (N < 3)
+        return false;
+
+    double sum_x = 0.0;
+    double sum_y = 0.0;
+    for (int i = startIdx; i <= endIdx; i++)
+    {
+        sum_x += x[i];
+        sum_y += y[i];
+    }
+    double mean_x = sum_x / N;
+    double mean_y = sum_y / N;
+
+    double S_xx = 0.0;
+    double S_xy = 0.0;
+    for (int i = startIdx; i <= endIdx; i++)
+    {
+        double dx = x[i] - mean_x;
+        double dy = y[i] - mean_y;
+        S_xx += dx * dx;
+        S_xy += dx * dy;
+    }
+
+    if (S_xx <= 1e-20)
+        return false;
+
+    k = S_xy / S_xx;
+    intercept = mean_y - k * mean_x;
+
+    double RSS = 0.0;
+    for (int i = startIdx; i <= endIdx; i++)
+    {
+        double pred = intercept + k * x[i];
+        double res = y[i] - pred;
+        RSS += res * res;
+    }
+
+    // Residual variance with N-2 degrees of freedom (2 parameters estimated: slope and intercept)
+    double s2 = RSS / (double)(N - 2);
+    delta_k = sqrt(s2 / S_xx);
+
+    return true;
+}
+
+/**
+ * @brief Automatic Gluing Algorithm based on EARLINET SCC Part 1 (D'Amico et al., 2016), Section 2.3.
+ * 
+ * Follows Figure 3 workflow diagram step-by-step:
+ *   1. Check initial points N = points in [z0, z1] >= 15.
+ *   2. Check linear correlation r of Sn and Sf in [z0, z1] >= r_th (typically 0.9).
+ *   3. Slope test loop:
+ *        Phase 1: i = 1, j = 0 (z0 fixed, z1 decreased in steps of delta_z)
+ *        Phase 2: i = 0, j = 1 (z0 increased in steps of delta_z, z1 fixed)
+ *        If N <= 30: Fit Sf = K*Sn, R = K*Sn - Sf, fit R = k*z, test |k| < m * delta_k.
+ *        If N > 30:  Split I into I1 = I2, fit Sf = K*Sn & R = k*z in I1 and I2,
+ *                    test |k1 - k2| < m * sqrt(delta_k1^2 + delta_k2^2) (Eq. 13).
+ *   4. Stability test loop:
+ *        Fit Sf = K*Sn in I -> S' = K*Sn.
+ *        Split I into I1 = I2, fit Sf = K*Sn in I1 (K1, delta_K1) and I2 (K2, delta_K2).
+ *        Test |K1 - K2| < n * sqrt(delta_K1^2 + delta_K2^2) (Eq. 14).
+ *        If test fails, reduce boundaries: z0' += delta_z, z1' -= delta_z.
+ *   5. Optimal region output and gluing point:
+ *        zg = argmin_{z in [z0', z1']} (K*Sn(z) - Sf(z))^2 (Sec. 2.3.3).
+ * 
+ * @param Sn Near-range signal array (analog / photon-current)
+ * @param Sf Far-range signal array (photon-counting)
+ * @param range_m Altitude / range coordinate array in meters
+ * @param nBins Total number of range bins
+ * @param z0_initial First-guess lower range bin (z0)
+ * @param z1_initial First-guess upper range bin (z1)
+ * @param r_th Linear correlation threshold (typically 0.9)
+ * @param delta_z Step size in bins with which gluing region is reduced (default 1)
+ * @param m_slope Confidence limit for slope test (number of std devs, default 2.0)
+ * @param n_stability Confidence limit for stability test (number of std devs, default 1.0)
+ * @param out_zg Output: gluing point bin
+ * @param out_z0_opt Output: optimal gluing region lower boundary bin
+ * @param out_z1_opt Output: optimal gluing region upper boundary bin
+ * @param out_K Output: optimal normalization factor K
+ * @param out_dK Output: uncertainty delta_K of normalization factor
+ * @return true if optimal gluing region was successfully found, false otherwise
+ */
+bool CLidar_Operations::Automatic_Gluing_SCC(
+    const double *Sn, const double *Sf, const double *range_m, int nBins, int z0_initial, int z1_initial,
+    double r_th, int delta_z, double m_slope, double n_stability,
+    int &out_zg, int &out_z0_opt, int &out_z1_opt, double &out_K, double &out_dK )
+{
+    if (Sn == nullptr || Sf == nullptr || range_m == nullptr)
+        return false;
+
+    if (delta_z < 1)
+        delta_z = 1;
+    if (z0_initial < 0)
+        z0_initial = 0;
+    if (z1_initial >= nBins)
+        z1_initial = nBins - 1;
+    if (z0_initial >= z1_initial)
+        return false;
+
+    // Step 1: Number of points in initial first guess [z0, z1] (SCC Part 1, Fig. 3)
+    int N = z1_initial - z0_initial + 1;
+    if (N < 15)
+    {
+        printf("[SCC Automatic Gluing] Initial range [z0=%d, z1=%d] has N = %d < 15 points. Gluing stopped (SCC Fig. 3).\n",
+               z0_initial, z1_initial, N);
+        return false;
+    }
+
+    // Step 2: Linear correlation r of Sn and Sf within [z0, z1] (SCC Part 1, Fig. 3 & Sec. 2.3.2)
+    double r = correlationCoefficient_dbl((double *)&Sn[z0_initial], (double *)&Sf[z0_initial], N);
+    if (r < r_th)
+    {
+        printf("[SCC Automatic Gluing] Linear correlation r = %.4f < r_th = %.4f in initial range [%d, %d]. Gluing stopped (SCC Fig. 3).\n",
+               r, r_th, z0_initial, z1_initial);
+        return false;
+    }
+
+    // Step 3: Slope test (SCC Part 1, Fig. 3)
+    // Initialization:
+    // i = 1, j = 0 -> "z0 is fixed, z1 is decreased"
+    // When N < 5: switch to i = 0, j = 1 -> "z0 is increased, z1 fixed"
+    int i = 1;
+    int j = 0;
+    int z0_prime = z0_initial;
+    int z1_prime = z1_initial;
+
+    bool slope_passed = false;
+
+    while (true)
+    {
+        N = z1_prime - z0_prime + 1;
+
+        if (N < 5)
+        {
+            if (j == 1)
+            {
+                // Both sweep directions (decreasing z1, then increasing z0) failed to pass slope test
+                printf("[SCC Automatic Gluing] Slope test failed for all tested subintervals (N < 5). Gluing stopped (SCC Fig. 3).\n");
+                return false;
+            }
+            else
+            {
+                // Switch phase from "z0 fixed, z1 decreased" to "z0 increased, z1 fixed" (SCC Fig. 3)
+                i = 0;
+                j = 1;
+                z0_prime = z0_initial + delta_z;
+                z1_prime = z1_initial;
+                continue;
+            }
+        }
+
+        if (N <= 30)
+        {
+            // Case N <= 30:
+            // 1. Linear fit Sf = K * Sn in I
+            double K, delta_K;
+            if (!LinearFitThroughOrigin(Sn, Sf, z0_prime, z1_prime, K, delta_K))
+            {
+                z0_prime += j * delta_z;
+                z1_prime -= i * delta_z;
+                continue;
+            }
+
+            // 2. Residuals R = K * Sn - Sf in I
+            std::vector<double> R(N);
+            std::vector<double> z(N);
+            for (int idx = 0; idx < N; idx++)
+            {
+                int bin = z0_prime + idx;
+                R[idx] = K * Sn[bin] - Sf[bin];
+                z[idx] = range_m[bin];
+            }
+
+            // 3. Linear fit R = k * z in I
+            double k, delta_k, c_intercept;
+            if (!LinearFitSlope(z.data(), R.data(), 0, N - 1, k, delta_k, c_intercept))
+            {
+                z0_prime += j * delta_z;
+                z1_prime -= i * delta_z;
+                continue;
+            }
+
+            // 4. Decision: |k| < m * delta_k (SCC Fig. 3 & Sec. 2.3.2)
+            if (fabs(k) < m_slope * delta_k)
+            {
+                slope_passed = true;
+                break; // Slope test passed! Proceed to stability test
+            }
+            else
+            {
+                // Reduce region according to current search phase
+                z0_prime += j * delta_z;
+                z1_prime -= i * delta_z;
+                continue;
+            }
+        }
+        else // N > 30
+        {
+            // Case N > 30 (Curvature test, SCC Part 1, Eq. 13 & Fig. 3):
+            // Split I into I1 = I2
+            int N1 = N / 2;
+            int N2 = N - N1;
+            int I1_start = z0_prime;
+            int I1_end   = z0_prime + N1 - 1;
+            int I2_start = z0_prime + N1;
+            int I2_end   = z1_prime;
+
+            // Linear fit Sf = K * Sn in I1 and I2
+            double K1, delta_K1, K2, delta_K2;
+            if (!LinearFitThroughOrigin(Sn, Sf, I1_start, I1_end, K1, delta_K1) ||
+                !LinearFitThroughOrigin(Sn, Sf, I2_start, I2_end, K2, delta_K2))
+            {
+                z0_prime += j * delta_z;
+                z1_prime -= i * delta_z;
+                continue;
+            }
+
+            // Residuals R = K * Sn - Sf in I1 and I2
+            std::vector<double> R1(N1), z1_vals(N1);
+            for (int idx = 0; idx < N1; idx++)
+            {
+                int bin = I1_start + idx;
+                R1[idx] = K1 * Sn[bin] - Sf[bin];
+                z1_vals[idx] = range_m[bin];
+            }
+            std::vector<double> R2(N2), z2_vals(N2);
+            for (int idx = 0; idx < N2; idx++)
+            {
+                int bin = I2_start + idx;
+                R2[idx] = K2 * Sn[bin] - Sf[bin];
+                z2_vals[idx] = range_m[bin];
+            }
+
+            // Linear fit R = k * z in I1 and I2
+            double k1, delta_k1, c1;
+            double k2, delta_k2, c2;
+            if (!LinearFitSlope(z1_vals.data(), R1.data(), 0, N1 - 1, k1, delta_k1, c1) ||
+                !LinearFitSlope(z2_vals.data(), R2.data(), 0, N2 - 1, k2, delta_k2, c2))
+            {
+                z0_prime += j * delta_z;
+                z1_prime -= i * delta_z;
+                continue;
+            }
+
+            // Decision: |k1 - k2| < m * sqrt(delta_k1^2 + delta_k2^2) (SCC Part 1, Eq. 13)
+            double delta_C = sqrt(delta_k1 * delta_k1 + delta_k2 * delta_k2);
+            if (fabs(k1 - k2) < m_slope * delta_C)
+            {
+                slope_passed = true;
+                break; // Slope test passed! Proceed to stability test
+            }
+            else
+            {
+                // Reduce region according to current search phase
+                z0_prime += j * delta_z;
+                z1_prime -= i * delta_z;
+                continue;
+            }
+        }
+    }
+
+    if (!slope_passed)
+        return false;
+
+    // Step 4: Stability test (SCC Part 1, Fig. 3 & Eq. 14)
+    double K_opt = 0.0, delta_K_opt = 0.0;
+    bool stability_passed = false;
+
+    while (true)
+    {
+        N = z1_prime - z0_prime + 1;
+        if (N < 4) // Need at least 4 points to split into two halves of >= 2 points each
+        {
+            printf("[SCC Automatic Gluing] Stability test failed: region reduced to N < 4 points.\n");
+            return false;
+        }
+
+        // 1. Linear fit Sf = K * Sn in I
+        if (!LinearFitThroughOrigin(Sn, Sf, z0_prime, z1_prime, K_opt, delta_K_opt))
+        {
+            z0_prime += delta_z;
+            z1_prime -= delta_z;
+            continue;
+        }
+
+        // 2. Split I into I1 = I2
+        int N1 = N / 2;
+        int I1_start = z0_prime;
+        int I1_end   = z0_prime + N1 - 1;
+        int I2_start = z0_prime + N1;
+        int I2_end   = z1_prime;
+
+        // 3. Linear fit Sf = K * Sn in I1 and I2
+        double K1, delta_K1, K2, delta_K2;
+        if (!LinearFitThroughOrigin(Sn, Sf, I1_start, I1_end, K1, delta_K1) ||
+            !LinearFitThroughOrigin(Sn, Sf, I2_start, I2_end, K2, delta_K2))
+        {
+            // Gluing regions are reduced: z0' = z0' + delta_z, z1' = z1' - delta_z (SCC Fig. 3)
+            z0_prime += delta_z;
+            z1_prime -= delta_z;
+            continue;
+        }
+
+        // 4. Decision: |K1 - K2| < n * sqrt(delta_K1^2 + delta_K2^2) (SCC Part 1, Eq. 14)
+        double delta_K_diff = sqrt(delta_K1 * delta_K1 + delta_K2 * delta_K2);
+        if (fabs(K1 - K2) < n_stability * delta_K_diff)
+        {
+            stability_passed = true;
+            break; // Stability test passed! Optimal gluing region confirmed.
+        }
+        else
+        {
+            // Gluing regions are reduced: z0' = z0' + delta_z, z1' = z1' - delta_z (SCC Fig. 3)
+            z0_prime += delta_z;
+            z1_prime -= delta_z;
+            continue;
+        }
+    }
+
+    if (!stability_passed)
+        return false;
+
+    // Step 5: Signals combination & Gluing point calculation (SCC Part 1, Sec. 2.3.3)
+    // "calculating the gluing point (zg) as the range bin, within the optimal gluing region,
+    // that minimizes the square differences of the signal Sn' = K*Sn and Sf"
+    int zg = z0_prime;
+    double min_sq_diff = -1.0;
+    for (int b = z0_prime; b <= z1_prime; b++)
+    {
+        double diff = K_opt * Sn[b] - Sf[b];
+        double sq_diff = diff * diff;
+        if (min_sq_diff < 0.0 || sq_diff < min_sq_diff)
+        {
+            min_sq_diff = sq_diff;
+            zg = b;
+        }
+    }
+
+    out_zg     = zg;
+    out_z0_opt = z0_prime;
+    out_z1_opt = z1_prime;
+    out_K      = K_opt;
+    out_dK     = delta_K_opt;
+
+    return true;
+}
+
+/**
+ * @brief High-level Automatic Gluing Procedure called from LPP Level 1 and Level 2 processors.
+ * 
+ * Implements full gluing pipeline:
+ *   - Parses gluing pairs from configuration file (indx_Gluing_Low_AN and indx_Gluing_High_PHO).
+ *   - Supports parameter overrides via method arguments or config parameters:
+ *       r_th, delta_z, m_slope, n_stability.
+ *   - Validates acquisition channels (analog DAQ=0, photon-counting DAQ=1, matching wavelengths).
+ *   - Verifies gluing necessity per Licel Manual Sec. 9.7.5:
+ *       Peak count rate must exceed MAX_TOGGLE_RATE_MHZ and background must be below MIN_TOGGLE_RATE_MHZ.
+ *   - Derives empirical first-guess range [z0, z1] (SCC Part 1, Sec. 2.3.1 & Licel Manual Sec. 9.7.4).
+ *   - Executes Automatic_Gluing_SCC (Figure 3 workflow).
+ *   - Performs signal combination (SCC Part 1, Eq. 15):
+ *       S(z) = K * Sn(z) for z < zg;  S(z) = Sf(z) for z >= zg.
+ *   - Performs error propagation (SCC Part 1, Eq. 16) if data_File_std is provided:
+ *       Delta S(z) = sqrt((K * Delta Sn)^2 + (Sn * Delta K)^2) for z < zg;
+ *       Delta S(z) = Delta Sf(z) for z >= zg.
+ *   - Formats and prints extensive console output with final gluing ranges, gluing point,
+ *     and toggle rates of the photon-current signal at start and end of gluing region and profile.
+ */
+void CLidar_Operations::Gluing_Procedure_Automatic (
+    strcGlobalParameters *glbParam,
+    double             ***data_File,
+    double                r_th,
+    int                   delta_z,
+    double                m_slope,
+    double                n_stability,
+    double             ***data_File_std )
+{
+    // 1. Verify gluing configuration
+    if ( glbParam->nIndxsToGlue_Low_AN <= 0 || glbParam->nIndxsToGlue_High_PHO <= 0 || glbParam->nIndxsToGlue_Low_AN != glbParam->nIndxsToGlue_High_PHO )
+    {
+        printf("\nAutomatic Gluing was *NOT* performed due to configuration variables in: %s", glbParam->FILE_PARAMETERS);
+        if (glbParam->nIndxsToGlue_Low_AN < 0)
+            printf("\n\t Variable indx_Gluing_Low_AN is commented or not set in settings file.");
+        if (glbParam->nIndxsToGlue_High_PHO < 0)
+            printf("\n\t Variable indx_Gluing_High_PHO is commented or not set in settings file.");
+        if ((glbParam->nIndxsToGlue_Low_AN != glbParam->nIndxsToGlue_High_PHO) && (glbParam->nIndxsToGlue_Low_AN > 0) && (glbParam->nIndxsToGlue_High_PHO > 0))
+            printf("\n\t Different numbers of elements in the arrays indx_Gluing_Low_AN and indx_Gluing_High_PHO.");
+        printf("\n\t NO automatic gluing is applied for this analysis.\n\n");
+        printf("\nExiting...\n");
+        exit(1);
+    }
+
+    glbParam->nPair_Ch_to_Glue = glbParam->nIndxsToGlue_Low_AN;
+
+    // Load default toggle rates if not configured or negative
+    if (glbParam->MIN_TOGGLE_RATE_MHZ <= 0.0)
+        glbParam->MIN_TOGGLE_RATE_MHZ = 0.5;
+    if (glbParam->MAX_TOGGLE_RATE_MHZ <= 0.0)
+        glbParam->MAX_TOGGLE_RATE_MHZ = 10.0;
+
+    printf("\n\n============================================> Automatic Gluing (EARLINET SCC Part 1) <============================================\n");
+
+    // Prepare temporary file to store automatic gluing output for NetCDF
+    FILE *f_gluing = nullptr;
+    if (glbParam->Path_File_Out != nullptr && strlen(glbParam->Path_File_Out) > 0)
+    {
+        std::string gluing_filename = std::string(glbParam->Path_File_Out) + "_gluing.txt";
+        f_gluing = fopen(gluing_filename.c_str(), "w");
+    }
+
+    // Helper to write simultaneously to stdout and to f_gluing
+    auto print_dual = [&](const std::function<void(FILE*)> &write_fn)
+    {
+        write_fn(stdout);
+        if (f_gluing != nullptr)
+        {
+            write_fn(f_gluing);
+            fflush(f_gluing);
+        }
+    };
+    // Helper to find range bin where signal drops below threshold (with closest-bin fallback)
+    // This helper function finds the altitude/range bin where a lidar signal drops below a specified threshold count rate 
+    // (used by the EARLINET SCC gluing algorithm to determine the initial gluing boundaries 
+    auto find_threshold_bin = [](const double *sig, int start_bin, int end_bin, double threshold) -> int 
+    {
+        for (int b = start_bin; b < end_bin; b++)
+        {
+            if (sig[b] <= threshold)
+                return b;
+        }
+        // Fallback to bin with closest value
+        int best_bin = -1;
+        double min_diff = 1e30;
+        for (int b = start_bin; b < end_bin; b++)
+        {
+            double diff = fabs(sig[b] - threshold);
+            if (diff < min_diff)
+            {
+                min_diff = diff;
+                best_bin = b;
+            }
+        }
+        return best_bin;
+    };
+
+    for (int p = 0; p < glbParam->nPair_Ch_to_Glue; p++)
+    {
+        int ch_AN  = glbParam->indx_gluing_Low_AN[p];
+        int ch_PHO = glbParam->indx_gluing_High_PHO[p];
+
+        // Validate pair wavelength and DAQ types (Analog=0, Photon-Counting=1)
+        if (!((glbParam->iLambda[ch_AN] == glbParam->iLambda[ch_PHO]) &&
+              (glbParam->DAQ_Type[ch_AN] == 0) && (glbParam->DAQ_Type[ch_PHO] == 1)))
+        {
+            printf("\nGLUING: Pair index %d data do not correspond to matching wavelength and/or acquisition type.\n", p);
+            printf("\t indx_Gluing_Low_AN[%d]   --> Ch %d: %d nm (DAQ %d)\n", p, ch_AN, glbParam->iLambda[ch_AN], glbParam->DAQ_Type[ch_AN]);
+            printf("\t indx_Gluing_High_PHO[%d] --> Ch %d: %d nm (DAQ %d)\n", p, ch_PHO, glbParam->iLambda[ch_PHO], glbParam->DAQ_Type[ch_PHO]);
+            continue;
+        }
+
+        int nBins = (glbParam->nBins_Ch != nullptr && glbParam->nBins_Ch[ch_AN] > 0) ? glbParam->nBins_Ch[ch_AN] : glbParam->nBins;
+        int nBinsBkg = (glbParam->nBinsBkg > 0) ? glbParam->nBinsBkg : 1000;
+        if (nBinsBkg >= nBins)
+            nBinsBkg = nBins / 4;
+
+        // Print summary table header
+        print_dual([&](FILE *stream) 
+        {
+            fprintf(stream, "\n==========================================================================================================================================\n");
+            fprintf(stream, " [AUTOMATIC GLUING RESULT - SUMMARY TABLE - EARLINET SCC Part 1, Sec. 2.3 & Licel Manual Sec. 9.7]\n");
+            fprintf(stream, " Pair %d: Analog Ch %d (%d nm) & Photon-Counting Ch %d (%d nm)\n",
+                    p, ch_AN, glbParam->iLambda[ch_AN], ch_PHO, glbParam->iLambda[ch_PHO]);
+            fprintf(stream, "------------------------------------------------------------------------------------------------------------------------------------------\n");
+            fprintf(stream, " Ev |  1st-Guess [bin, km]    |  Opt-Range [bin, km]    | zg (bin,km)  |       K +/- dK       |Sn*K(zg)| Sf(zg)|Sn*K(0)|SnK(end)| Status\n");
+            fprintf(stream, "----+-------------------------+-------------------------+--------------+----------------------+--------+-------+-------+--------+---------\n");
+        });
+
+        for (int e = 0; e < glbParam->nEventsAVG; e++)
+        {
+            glbParam->evSel = e;
+            glbParam->chSel = ch_AN;
+
+            double *Sn = data_File[e][ch_AN];
+            double *Sf = data_File[e][ch_PHO];
+            double *Sn_std = (data_File_std != nullptr) ? data_File_std[e][ch_AN] : nullptr;
+            double *Sf_std = (data_File_std != nullptr) ? data_File_std[e][ch_PHO] : nullptr;
+
+            // Step 1: Check gluing necessity (Licel Manual Section 9.7.5):
+            // 1. Peak count rate of dead-time corrected photon counting > max_toggle_rate
+            // 2. Background count rate < min_toggle_rate
+            int indx_MHz_Min = 0, indx_MHz_Max = 0;
+            double MHz_Min = 0.0, MHz_Max = 0.0;
+            findIndxMin(Sf, nBins - 1 - nBinsBkg, nBins - 1, &indx_MHz_Min, &MHz_Min);
+            findIndxMax(Sf, 0, nBins - 1, &indx_MHz_Max, &MHz_Max);
+
+            if (MHz_Max < glbParam->MAX_TOGGLE_RATE_MHZ)
+            {
+                print_dual([&](FILE *stream) {
+                    fprintf(stream, "%3d |           --           |           --           |     --      |          --          |   --   |  --   |  --   |   --   | %-11s\n", e, "Skip:Peak");
+                });
+                continue;
+            }
+            if (MHz_Min > glbParam->MIN_TOGGLE_RATE_MHZ)
+            {
+                print_dual([&](FILE *stream) {
+                    fprintf(stream, "%3d |           --           |           --           |     --      |          --          |   --   |  --   |  --   |   --   | %-11s\n", e, "Skip:Bkg");
+                });
+                continue;
+            }
+
+            // Step 2: First-guess gluing region [z0, z1] (SCC Part 1, Section 2.3.1):
+            // Lower bound z0: threshold MAX_TOGGLE_RATE_MHZ starting from peak
+            // Upper bound z1: threshold MIN_TOGGLE_RATE_MHZ starting from z0
+            int z0 = find_threshold_bin(Sf, indx_MHz_Max, nBins, glbParam->MAX_TOGGLE_RATE_MHZ);
+            int z1 = find_threshold_bin(Sf, (z0 > 0 ? z0 : indx_MHz_Max), nBins, glbParam->MIN_TOGGLE_RATE_MHZ);
+
+            if (z0 < 0 || z1 <= z0 || z1 >= nBins)
+            {
+                print_dual([&](FILE *stream) 
+                {
+                    fprintf(stream, "%3d | [%4d,%4d]             |           --           |     --      |          --          |   --   |  --   |  --   |   --   | %-11s\n", e, z0, z1, "Invalid");
+                });
+                continue;
+            }
+
+            // Capture unscaled samples before gluing for summary table
+            double orig_Sn_start = Sn[0];
+            double orig_Sn_end   = Sn[nBins - 1];
+
+            int out_zg = 0, out_z0_opt = 0, out_z1_opt = 0;
+            double out_K = 0.0, out_dK = 0.0;
+
+            // Execute automatic gluing algorithm (SCC Part 1, Section 2.3.2)
+            bool success = Automatic_Gluing_SCC(  Sn, Sf, glbParam->r, nBins, z0, z1, r_th, delta_z, m_slope, n_stability, 
+                                                  out_zg, out_z0_opt, out_z1_opt, out_K, out_dK );
+
+            if (!success)
+            {
+                print_dual([&](FILE *stream) 
+                {
+                    fprintf(stream, "%3d | [%4d,%4d] %5.2f-%5.2f |           --           |     --      |          --          |   --   |  --   |  --   |   --   | %-11s\n",
+                            e, z0, z1, glbParam->r[z0] / 1000.0, glbParam->r[z1] / 1000.0, "Fit Failed");
+                });
+                continue;
+            }
+
+            // Unscaled analog value and photon counting value at gluing point
+            double orig_Sn_zg = Sn[out_zg];
+            double Sf_zg      = Sf[out_zg];
+
+            // Step 3: Error propagation (SCC Part 1, Section 2.3.3, Eq. 16)
+            // Delta S(z) = sqrt((K * Delta Sn)^2 + (Sn * Delta K)^2) for z < zg;
+            // Delta S(z) = Delta Sf(z)                               for z >= zg.
+            if (Sn_std != nullptr && Sf_std != nullptr)
+            {
+                for (int b = 0; b < out_zg; b++)
+                {
+                    double term1 = out_K * Sn_std[b];
+                    double term2 = Sn[b] * out_dK;
+                    Sn_std[b] = sqrt(term1 * term1 + term2 * term2);
+                }
+                for (int b = out_zg; b < nBins; b++)
+                {
+                    Sn_std[b] = Sf_std[b];
+                }
+            }
+
+            // Step 4: Signals combination (SCC Part 1, Section 2.3.3, Eq. 15)
+            // S(z) = K * Sn(z) for z < zg;
+            // S(z) = Sf(z)     for z >= zg.
+            for (int b = 0; b < out_zg; b++)
+            {
+                Sn[b] = out_K * Sn[b];
+            }
+            for (int b = out_zg; b < nBins; b++)
+            {
+                Sn[b] = Sf[b];
+            }
+
+            // Step 5: Output summary row to both console and temporary file for NetCDF
+            print_dual([&](FILE *stream) 
+            {
+                fprintf(stream, "%3d | [%4d,%4d] %5.2f-%5.2f | [%4d,%4d] %5.2f-%5.2f | %4d (%5.2f) |%9.3e +/- %8.2e|%8.2f|%7.2f|%7.2f|%8.2f| %-11s\n",
+                        e, z0, z1, glbParam->r[z0] / 1000.0, glbParam->r[z1] / 1000.0,
+                        out_z0_opt, out_z1_opt, glbParam->r[out_z0_opt] / 1000.0, glbParam->r[out_z1_opt] / 1000.0,
+                        out_zg, glbParam->r[out_zg] / 1000.0,
+                        out_K, out_dK,
+                        orig_Sn_zg * out_K, Sf_zg,
+                        orig_Sn_start * out_K, orig_Sn_end * out_K, "OK");
+            });
+        }
+
+        // Print summary table footer
+        print_dual([&](FILE *stream) 
+        {
+            fprintf(stream, "==========================================================================================================================================\n\n");
+        });
+    }
+
+    if (f_gluing != nullptr)
+    {
+        fclose(f_gluing);
+        f_gluing = nullptr;
+    }
 }
 
 void CLidar_Operations::RayleighFit(double *sig, double *sigMol, int nBins, strcFitParam *fitParam, double *sigFit)

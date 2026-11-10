@@ -36,6 +36,7 @@ void    findIndxMin_void( void*, const char *, int, int, int*, void*    ) ;
 int     polyfitCoeff   	(const double* const, const double* const, unsigned int, unsigned int, double*);
 
 void    allocate_memory_matrix(void* matrix_ptr, int num_dims, const int* sizes, const char* type);
+void    free_memory_matrix(void* matrix_ptr, int num_dims, const int* sizes);
 
 float   correlationCoefficient_int( int*, int*, int ) ;
 double  correlationCoefficient_dbl( double*, double*, int ) ;

@@ -9,22 +9,19 @@ L2="yes"
 #* ABSOLUTE PATHS!!!
 #* DO NOT USE SPACES!!!! 
 
-# PATH_IN="/mnt/c/lidarData/Potenza/licel_raw/"
-# PATH_IN="/mnt/c/lidarData/Granada/20230214_nCh62/RS_20230214_0925/"
+# PATH_IN="/mnt/Disk-1_8TB/Pappalardo_2004/"
 
-# PATH_IN="/mnt/c/lidarData/Argentina/Pilar/2019_BB/20190902/data/"
+# PATH_IN="/mnt/Disk-1_8TB/Argentina/Cordoba/2024/_chimsur/20240726/data/"
 
+# PATH_IN="/mnt/Disk-1_8TB/Brazil/SPU/2018/20180830/day/data/"
 # PATH_IN="/mnt/Disk-1_8TB/Brazil/SPU/2020/20200619/data/"
 PATH_IN="/mnt/Disk-1_8TB/Brazil/SPU/2020/20200721/data/"
-# PATH_IN="/mnt/Disk-1_8TB/Brazil/SPU/2020/20200129/data"
-# PATH_IN="/mnt/Disk-1_8TB/Brazil/SPU/2020/20200925/data"
+# PATH_IN="/mnt/Disk-1_8TB/Brazil/SPU/2020/20200531/data/"
+# PATH_IN="/mnt/Disk-1_8TB/Brazil/SPU/2017/2017_09_04_dt/LPP_2017_09_04_dt/"
 
-# PATH_IN="/mnt/Disk-1_8TB/Bolivia/20240912/2024_09_12_HR0855_A90_data_2CH_L0.nc"
-# PATH_IN="/mnt/Disk-1_8TB/Bolivia/20240913/2024_09_13_L0.nc"
-# PATH_IN="/mnt/Disk-1_8TB/Bolivia/licel/2026_08_03/data/"
-# PATH_IN="/mnt/Disk-1_8TB/Bolivia/datosKenzo_tot_sig/Data_L0_Bolivia_total_signal/2024_09_13/2024_09_13_10hh40mm_to_11hh10mm/2024_09_13_L0.nc"
-# PATH_IN="/mnt/Disk-1_8TB/Bolivia/datosKenzo_tot_sig/Data_L0_Bolivia_total_signal/2024_09_13/2024_09_13_11hh10mm_to_11hh35mm/2024_09_13_L0.nc"
-# PATH_IN="/mnt/Disk-1_8TB/Bolivia/datosKenzo_tot_sig/Data_L0_Bolivia_total_signal_overlap/2024_09_13/2024_09_13_10hh40mm_to_11hh10mm/2024_09_13_L0.nc"
+# PATH_IN="/mnt/Disk-1_8TB/Brazil/Manaus/2011/07/15/"
+
+# PATH_IN="/mnt/Disk-1_8TB/Brazil/SPU/paperGabriel/20240913/data/"
 
 # CONFIGURATION FILES
 # ! SIMULATIONS
@@ -45,7 +42,6 @@ FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_SPU.conf"
 # FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Manaus.conf"
 # ! GRANADA - ALHAMBRA
 # FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Granada.conf"
-# FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Granada.conf"
 # ! POTENZA - MUSA
 # FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Potenza.conf"
 # FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Potenza.conf"
@@ -53,17 +49,16 @@ FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_SPU.conf"
 # FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Argentina_MiniLidar.conf"
 # FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Pilar.conf"
 # FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Argentina_AER.conf"
-# FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Argentina_AER.conf"
 # FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Argentina_BAR.conf"
 # FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Argentina_COMR.conf"
 # FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Pilar_2019_AgoSep.conf"
-# FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Argentina_MiniLidar.conf"
 # FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Hector.conf"
 
 # FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Argentina_BAR_CALBUCO.conf"
 # FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Argentina_NQN_CALBUCO.conf"
 # FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Argentina_AER_CALBUCO.conf"
-#! BOLIVIA
+# ! BOLIVIA
 # FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Bolivia.conf"
-#! MULTIANGLE
+# FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_Bolivia_Ch15_Ceilometro.conf"
+# ! MULTIANGLE
 # FILE_CONF="/home/juan/LPP/Lidar_Configuration_Files/analysisParameters_multRam.conf"

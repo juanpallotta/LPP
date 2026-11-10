@@ -206,7 +206,7 @@ void CNetCDF_Lidar::Read_GlbParameters( int ncid, strcGlobalParameters *glbParam
         // printf( "\nsize_dim[%d]: %d", d, size_dim[d] ) ;
     }
 
-    glbParam->nEvents  = size_dim[0] ; glbParam->nEventsAVG = glbParam->nEvents ; // 'time' DIMENSION
+    glbParam->nEvents  = size_dim[0] ; // 'time' DIMENSION
     glbParam->evSel    = -1 ; // DEFAULT VALUE, IF <0, ANALYZE VERTICAL PROFILE
     glbParam->nCh      = size_dim[1] ; glbParam->nLambda    = glbParam->nCh     ; // IT SHOULD BE CALCULATE BASED ON *DIFFERENTS* WAVELENGHS.
 
@@ -247,15 +247,40 @@ void CNetCDF_Lidar::Read_GlbParameters( int ncid, strcGlobalParameters *glbParam
         ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"numEventsToAvg_PDL1", (const char*)"int", (int*)&glbParam->numEventsToAvg_PDL1 ) ;
         glbParam->numEventsToAvg = glbParam->numEventsToAvg_PDL1 ;
         glbParam->nCh_to_process = glbParam->nCh_to_process_L1   ;
+        glbParam->nEventsAVG_L1  = (int)round( glbParam->nEvents /glbParam->numEventsToAvg_PDL1 ) ;
+        glbParam->nEventsAVG     = (int)glbParam->nEventsAVG_L1 ;
     }
     else if ( strcmp( glbParam->exeFile, "./lpp2" ) ==0 )
     {
-        ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"numEventsToAvg_PDL2", (const char*)"int", (int*)&glbParam->numEventsToAvg_PDL2 ) ;
+        ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"MonteCarlo_N_SigSet_Err", (const char*)"int", (int*)&glbParam->MonteCarlo_N_SigSet_Err ) ;
+        ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"numEventsToAvg_PDL2"    , (const char*)"int", (int*)&glbParam->numEventsToAvg_PDL2     ) ;
         glbParam->numEventsToAvg = glbParam->numEventsToAvg_PDL2 ;
         glbParam->nCh_to_process = glbParam->nCh_to_process_L2   ;
+        glbParam->nEventsAVG_L2  = (int)round( glbParam->nEvents /glbParam->numEventsToAvg_PDL2 ) ;
+        glbParam->nEventsAVG     = (int)glbParam->nEventsAVG_L2 ;
     }
 
-    glbParam->nEventsAVG     = (int)round( glbParam->nEvents /glbParam->numEventsToAvg ) ;
+    glbParam->Raw_Data_Start_Time = (int*) new int [glbParam->nEvents] ;
+    glbParam->Raw_Data_Stop_Time  = (int*) new int [glbParam->nEvents] ;
+    glbParam->Raw_Data_Start_Time_AVG = (int*) new int [glbParam->nEventsAVG] ;   memset( (int*)glbParam->Raw_Data_Start_Time_AVG, 0, (sizeof(int)*glbParam->nEventsAVG) ) ;
+    glbParam->Raw_Data_Stop_Time_AVG  = (int*) new int [glbParam->nEventsAVG] ;   memset( (int*)glbParam->Raw_Data_Stop_Time_AVG , 0, (sizeof(int)*glbParam->nEventsAVG) ) ;
+
+    ReadVar( (int)ncid, (const char*)"Raw_Data_Start_Time", (int*)glbParam->Raw_Data_Start_Time ) ;
+    ReadVar( (int)ncid, (const char*)"Raw_Data_Stop_Time" , (int*)glbParam->Raw_Data_Stop_Time  ) ;
+    for ( int e = 0; e < glbParam->nEventsAVG ; e++)
+    {
+        glbParam->Raw_Data_Start_Time_AVG[e] = glbParam->Raw_Data_Start_Time[e] ;
+        glbParam->Raw_Data_Stop_Time_AVG [e] = glbParam->Raw_Data_Stop_Time [e] ;
+    }
+
+    glbParam->indx_gluing_Low_AN   = (int *)new int[glbParam->nCh];
+    glbParam->indx_gluing_High_PHO = (int *)new int[glbParam->nCh];
+    glbParam->nIndxsToGlue_Low_AN   = ReadAnalysisParameter( (char *)glbParam->FILE_PARAMETERS, (const char *)"indx_Gluing_Low_AN"  ,(const char *)"int", (int *)glbParam->indx_gluing_Low_AN  );
+    glbParam->nIndxsToGlue_High_PHO = ReadAnalysisParameter( (char *)glbParam->FILE_PARAMETERS, (const char *)"indx_Gluing_High_PHO",(const char *)"int", (int *)glbParam->indx_gluing_High_PHO);
+    ReadAnalysisParameter( (char *)glbParam->FILE_PARAMETERS, (const char *)"MAX_TOGGLE_RATE_MHZ",(const char *)"double", (double *)&glbParam->MAX_TOGGLE_RATE_MHZ);
+    ReadAnalysisParameter( (char *)glbParam->FILE_PARAMETERS, (const char *)"MIN_TOGGLE_RATE_MHZ",(const char *)"double", (double *)&glbParam->MIN_TOGGLE_RATE_MHZ);
+    glbParam->nPair_Ch_to_Glue = glbParam->nIndxsToGlue_Low_AN ;
+
 // printf("\n PDL1: glbParam->nEvents= %d \t glbParam->numEventsToAvg= %d \t glbParam->nEventsAVG= %d \n", glbParam->nEvents, glbParam->numEventsToAvg, glbParam->nEventsAVG) ;
     glbParam->aZenith     = (double*) new double [glbParam->nEvents]    ;
     glbParam->aAzimuth    = (double*) new double [glbParam->nEvents]    ;
@@ -279,6 +304,9 @@ void CNetCDF_Lidar::Read_GlbParameters( int ncid, strcGlobalParameters *glbParam
     {
         glbParam->temp_K_agl_AVG [i] = (double) 0.0 ;
         glbParam->pres_Pa_agl_AVG[i] = (double) 0.0 ;
+
+        glbParam->aAzimuthAVG[i]     = (double) glbParam->aAzimuth[i] ;
+        glbParam->aZenithAVG [i]     = (double) glbParam->aZenith [i] ;
     }
 
     if ( ( retval = nc_get_att_double(	(int)ncid, (int)NC_GLOBAL, (const char*)"Range_Resolution"  , (double*)&glbParam->dr) ) )
@@ -310,17 +338,13 @@ void CNetCDF_Lidar::Read_GlbParameters( int ncid, strcGlobalParameters *glbParam
     glbParam->nShots = (int*) new int [glbParam->nCh] ;
     ReadVar( (int)ncid, (const char*)"Accumulated_Pulses", (int*)&glbParam->nShots[0] ) ;
 
-    int sizes_ev_ch[2] = {glbParam->nEventsAVG, glbParam->nCh} ;
+    // int sizes_ev_ch[2] = {glbParam->nEventsAVG, glbParam->nCh} ;
+    int sizes_ev_ch[2] = {glbParam->nEvents, glbParam->nCh} ;
     allocate_memory_matrix( (void**)&glbParam->indxEndSig_ev_ch, 2, sizes_ev_ch, "int"    ) ;
     allocate_memory_matrix( (void**)&glbParam->rEndSig_ev_ch   , 2, sizes_ev_ch, "double" ) ;
 
-    // glbParam->indxEndSig_ev_ch = (int**)    new int*    [ glbParam->nEventsAVG ] ;
-    // glbParam->rEndSig_ev_ch    = (double**) new double* [ glbParam->nEventsAVG ] ;
-    for ( int e =0 ; e <glbParam->nEventsAVG ; e++ )
+    for ( int e =0 ; e <glbParam->nEvents ; e++ )
     {
-        // glbParam->indxEndSig_ev_ch[e] = (int*)    new int   [ glbParam->nCh ] ;
-        // glbParam->rEndSig_ev_ch   [e] = (double*) new double[ glbParam->nCh ] ;
-
         for (int c =0 ; c <glbParam->nCh ; c++)
         {
             glbParam->rEndSig_ev_ch   [e][c] = (double) -1000.0 ; 
@@ -351,7 +375,8 @@ void CNetCDF_Lidar::Read_GlbParameters( int ncid, strcGlobalParameters *glbParam
 // cout<<endl<<"(0) glbParam->nBins: "<< glbParam->nBins << endl;
 }
 
-void CNetCDF_Lidar::Read_L0_data( int ncid, strcGlobalParameters *glbParam, CDataLevel_2 *oDL2 )
+// void CNetCDF_Lidar::Read_L0_data( int ncid, strcGlobalParameters *glbParam, CDataLevel_2 *oDL2 )
+void CNetCDF_Lidar::Read_L0_data( int ncid, strcGlobalParameters *glbParam, double ***&data_L0 )
 {
     // READ VARIABLES FROM THE L0 DATA GROUP INTO L2 OBJECT TO BE AVERAGED LATER
     int id_var_pr ;
@@ -359,7 +384,7 @@ void CNetCDF_Lidar::Read_L0_data( int ncid, strcGlobalParameters *glbParam, CDat
         ERR(retval) ;
 
     int dim_sizes[3] = { glbParam->nEvents, glbParam->nCh, glbParam->nBins } ;
-    allocate_memory_matrix( (void*)&oDL2->data_File_L0, 3, dim_sizes, "double" ) ;
+    allocate_memory_matrix( (void*)&data_L0, 3, dim_sizes, "double" ) ;
 
     size_t startDF[3], countDF[3];
     startDF[0] = 0;   countDF[0] = 1 ; // glbParam->nEvents ; 
@@ -371,18 +396,18 @@ void CNetCDF_Lidar::Read_L0_data( int ncid, strcGlobalParameters *glbParam, CDat
         for ( int c=0 ; c <glbParam->nCh ; c++ )
         {
             startDF[1] =c ;
-            if ( (retval = nc_get_vara_double((int)ncid, (int)id_var_pr, startDF, countDF, (double*)&oDL2->data_File_L0[e][c][0] ) ) )
+            if ( (retval = nc_get_vara_double((int)ncid, (int)id_var_pr, startDF, countDF, (double*)&data_L0[e][c][0] ) ) )
                 ERR(retval);    
         }
     }
 
-    oDL2->Start_Time_L0 = (int*) new int[ glbParam->nEvents ] ;
-    oDL2->Stop_Time_L0  = (int*) new int[ glbParam->nEvents ] ;
-    ReadVar( (int)ncid, (const char*)"Raw_Data_Start_Time", (int*)oDL2->Start_Time_L0 ) ;
-    ReadVar( (int)ncid, (const char*)"Raw_Data_Stop_Time" , (int*)oDL2->Stop_Time_L0  ) ;
+    // oDL2->Start_Time_L0 = (int*) new int[ glbParam->nEvents ] ;
+    // oDL2->Stop_Time_L0  = (int*) new int[ glbParam->nEvents ] ;
+    // ReadVar( (int)ncid, (const char*)"Raw_Data_Start_Time", (int*)oDL2->Start_Time_L0 ) ;
+    // ReadVar( (int)ncid, (const char*)"Raw_Data_Stop_Time" , (int*)oDL2->Stop_Time_L0  ) ;
 
-    ReadVar( (int)ncid, (const char*)"Azimuth" , (double*)glbParam->aAzimuth ) ;
-    ReadVar( (int)ncid, (const char*)"Zenith"  , (double*)glbParam->aZenith  ) ;
+    // ReadVar( (int)ncid, (const char*)"Azimuth" , (double*)glbParam->aAzimuth ) ;
+    // ReadVar( (int)ncid, (const char*)"Zenith"  , (double*)glbParam->aZenith  ) ;
 }
 
 void CNetCDF_Lidar::Read_L1_into_L2( int ncid_L1_Data, strcGlobalParameters *glbParam, CDataLevel_2 *oDL2 )
@@ -417,8 +442,6 @@ void CNetCDF_Lidar::Read_L1_into_L2( int ncid_L1_Data, strcGlobalParameters *glb
         if ( (retval = nc_get_vara_double((int)ncid_L1_Data, (int)id_var_rEndSig_ev_ch, startES, countES, (double*)&glbParam->rEndSig_ev_ch[e][0] ) ) )
             ERR(retval);    
     }
-    ReadVar( (int)ncid_L1_Data, (const char*)"Start_Time_AVG_L1", (int*)oDL2->Start_Time_AVG_L2 ) ;
-    ReadVar( (int)ncid_L1_Data, (const char*)"Stop_Time_AVG_L1" , (int*)oDL2->Stop_Time_AVG_L2  ) ;
 
     ReadVar( (int)ncid_L1_Data, (const char*)"Azimuth_AVG_L1", (double*)glbParam->aAzimuthAVG ) ;
     ReadVar( (int)ncid_L1_Data, (const char*)"Zenith_AVG_L1" , (double*)glbParam->aZenithAVG  ) ;
@@ -532,8 +555,8 @@ void CNetCDF_Lidar::Set_LALINET_Units_L1( int ncid, int *var_ids )
 
 void CNetCDF_Lidar::Set_LALINET_Units_L2( int ncid, int *var_ids )
 {
-    // if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[0], (const char*)"units", (size_t)strlen("1/m"), (const char*)"1/m") ) )
-    //    ERR(retval);
+    if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[0], (const char*)"units", (size_t)strlen("Averaged ADC Counts / MHz"), (const char*)"Averaged ADC Counts / MHz") ) )
+       ERR(retval);
     // if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[1], (const char*)"units", (size_t)strlen("1/m*sr"), (const char*)"1/m*sr") ) )
     //    ERR(retval);
     if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[2], (const char*)"units", (size_t)strlen("a.u."), (const char*)"a.u.") ) )
@@ -816,7 +839,7 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL0( string Path_File_Out, strcGlobalPara
  * @param nc_filepath   Path to the destination NetCDF file to create.
  * @return NC_NOERR (0) on success, or a NetCDF/System error code on failure.
  */
-int CNetCDF_Lidar::save_text_to_netcdf(const char* text_filepath, const char* nc_filepath)
+int CNetCDF_Lidar::save_text_to_netcdf(const char* text_filepath, const char* nc_filepath, const char* var_name, const char* dim_name, const char* group_name)
 {
     int ncid, dimid, varid, retval;
     long fsize;
@@ -865,8 +888,38 @@ int CNetCDF_Lidar::save_text_to_netcdf(const char* text_filepath, const char* nc
         return retval;
     }
 
+    // Resolve target group ID if group_name is specified (supports hierarchical subgroup paths e.g. "/L1_Data/Molecular_Data")
+    int target_id = ncid;
+    if (group_name != nullptr && strlen(group_name) > 0)
+    {
+        if ((retval = nc_inq_grp_full_ncid(ncid, group_name, &target_id)))
+        {
+            char grp_copy[256];
+            strncpy(grp_copy, group_name, sizeof(grp_copy) - 1);
+            grp_copy[sizeof(grp_copy) - 1] = '\0';
+            char *token = strtok(grp_copy, "/");
+            int curr_id = ncid;
+            while (token != NULL)
+            {
+                int child_id;
+                if ((retval = nc_inq_grp_ncid(curr_id, token, &child_id)))
+                {
+                    if ((retval = nc_def_grp(curr_id, token, &child_id)))
+                    {
+                        nc_close(ncid);
+                        free(buffer);
+                        return retval;
+                    }
+                }
+                curr_id = child_id;
+                token = strtok(NULL, "/");
+            }
+            target_id = curr_id;
+        }
+    }
+
     // 4. Define the dimension based on file size
-    if ((retval = nc_def_dim(ncid, "Global_Parameters_size", fsize, &dimid))) 
+    if ((retval = nc_def_dim(target_id, dim_name, fsize, &dimid))) 
     {
         nc_close(ncid);
         free(buffer);
@@ -874,7 +927,7 @@ int CNetCDF_Lidar::save_text_to_netcdf(const char* text_filepath, const char* nc
     }
 
     // 5. Define the NC_CHAR variable
-    if ((retval = nc_def_var(ncid, "Global_Parameters", NC_CHAR, 1, &dimid, &varid))) 
+    if ((retval = nc_def_var(target_id, var_name, NC_CHAR, 1, &dimid, &varid))) 
     {
         nc_close(ncid);
         free(buffer);
@@ -890,7 +943,7 @@ int CNetCDF_Lidar::save_text_to_netcdf(const char* text_filepath, const char* nc
     }
 
     // 6. Write the text buffer to the NetCDF variable
-    if ((retval = nc_put_var_text(ncid, varid, buffer))) 
+    if ((retval = nc_put_var_text(target_id, varid, buffer))) 
     {
         nc_close(ncid);
         free(buffer);
@@ -903,116 +956,6 @@ int CNetCDF_Lidar::save_text_to_netcdf(const char* text_filepath, const char* nc
 
     return NC_NOERR; // Success
 }
-
-/*
-void CNetCDF_Lidar::Save_LALINET_NCDF_PDL0( string Path_File_Out, strcGlobalParameters *glbParam, double ***dataToSave, long *Raw_Data_Start_Time_sec, long *Raw_Data_Stop_Time_sec )
-{
-    int  ncid ;
-    int  retval ;
-
-    if ( (retval = nc_create( Path_File_Out.c_str(), NC_NETCDF4, &ncid)) )
-        ERR(retval);
-
-    // DIMENSIONS INFO FOR pr VARIABLE
-    string      dimsName [NDIMS_LALINET_L0] ;
-    int         dimsSize[NDIMS_LALINET_L0] ;
-    dimsName[0] = "time" ;                  dimsSize[0] = glbParam->nEventsAVG   ;
-    dimsName[1] = "channels" ;              dimsSize[1] = glbParam->nCh          ;
-    dimsName[2] = "points" ;                dimsSize[2] = glbParam->nBinsRaw     ;
-
-    // int  dim_ids_StartEnd_time[2];
-    int  dim_ids[NDIMS_LALINET_L0];
-    int  var_ids[NVARS_LALINET_L0] ;
-    string  strNameVars[NVARS_LALINET_L0] ;
-    strNameVars[0]  = "Raw_Lidar_Data" ;
-    strNameVars[1]  = "Raw_Data_Start_Time" ;
-    strNameVars[2]  = "Raw_Data_Stop_Time" ;
-    strNameVars[3]  = "Wavelengths" ;
-    strNameVars[4]  = "Polarization" ;
-    strNameVars[5]  = "DAQ_Range" ;
-    strNameVars[6]  = "DAQ_type" ;
-    strNameVars[7]  = "PMT_Voltage" ;
-    strNameVars[8]  = "Accumulated_Pulses" ;
-    strNameVars[9]  = "Zenith" ;
-    strNameVars[10] = "Azimuth" ;
-    strNameVars[11] = "Temperature" ;
-    strNameVars[12] = "Pressure" ;
-    strNameVars[13] = "ADC_Bits" ;
-    strNameVars[14] = "Laser_Source" ;
-    strNameVars[15] = "nBins_Ch" ;
-
-    // DEFINE Raw_Lidar_Data VARIABLE
-    DefineVarDims( (int)ncid, (int)3, (string*)dimsName, (int*)dimsSize, (int*)dim_ids, (char*)strNameVars[0].c_str(), (const char*)"double", (int*)&var_ids[0] ) ; // Raw_Lidar_Data
-
-    DefineVariable( (int)ncid, (char*)strNameVars[1].c_str() , (const char*)"int"   , (int)1, (int*)&dim_ids[0], (int*)&var_ids[1]  ) ; // Raw_Data_Start_Time
-    DefineVariable( (int)ncid, (char*)strNameVars[2].c_str() , (const char*)"int"   , (int)1, (int*)&dim_ids[0], (int*)&var_ids[2]  ) ; // Raw_Data_Stop_Time
-    DefineVariable( (int)ncid, (char*)strNameVars[3].c_str() , (const char*)"int"   , (int)1, (int*)&dim_ids[1], (int*)&var_ids[3]  ) ; // Wavelengths
-    DefineVariable( (int)ncid, (char*)strNameVars[4].c_str() , (const char*)"char"  , (int)1, (int*)&dim_ids[1], (int*)&var_ids[4]  ) ; // Polarization
-    DefineVariable( (int)ncid, (char*)strNameVars[5].c_str() , (const char*)"double", (int)1, (int*)&dim_ids[1], (int*)&var_ids[5]  ) ; // DAQ_Range
-    DefineVariable( (int)ncid, (char*)strNameVars[6].c_str() , (const char*)"int"   , (int)1, (int*)&dim_ids[1], (int*)&var_ids[6]  ) ; // DAQ_type
-    DefineVariable( (int)ncid, (char*)strNameVars[7].c_str() , (const char*)"int"   , (int)1, (int*)&dim_ids[1], (int*)&var_ids[7]  ) ; // PMT_Voltage
-    DefineVariable( (int)ncid, (char*)strNameVars[8].c_str() , (const char*)"int"   , (int)1, (int*)&dim_ids[1], (int*)&var_ids[8]  ) ; // Accumulated_Pulses
-    DefineVariable( (int)ncid, (char*)strNameVars[9].c_str() , (const char*)"double", (int)1, (int*)&dim_ids[0], (int*)&var_ids[9]  ) ; // Zenith
-    DefineVariable( (int)ncid, (char*)strNameVars[10].c_str(), (const char*)"double", (int)1, (int*)&dim_ids[0], (int*)&var_ids[10] ) ; // Azimuth
-    DefineVariable( (int)ncid, (char*)strNameVars[13].c_str(), (const char*)"int"   , (int)1, (int*)&dim_ids[1], (int*)&var_ids[13] ) ; // ADC_Bits
-    DefineVariable( (int)ncid, (char*)strNameVars[14].c_str(), (const char*)"int"   , (int)1, (int*)&dim_ids[1], (int*)&var_ids[14] ) ; // Laser_Source
-    DefineVariable( (int)ncid, (char*)strNameVars[15].c_str(), (const char*)"int"   , (int)1, (int*)&dim_ids[1], (int*)&var_ids[15] ) ; // nBins_Ch
-
-    // TEXT GLOBAL ATTRIBUTES
-    string strAttListName[10], strAttList ;
-    strAttListName[0] = "Site_Name"             ;   strcpy ( (char*)strAttList.c_str(), glbParam->siteName )  ;
-        Putt_Bulk_Att_Text( (int)ncid, (int)NC_GLOBAL, (int)1, (string*)strAttListName, (string*)&strAttList ) ;
-
-    // DOUBLE GLOBAL ATTRIBUTES
-    double dblAttList[6] ;
-    strAttListName[0] = "Altitude_meter_asl"     ;   dblAttList[0] = (double)glbParam->siteASL       ;
-    strAttListName[1] = "Latitude_degrees_north" ;   dblAttList[1] = (double)glbParam->siteLat       ;
-    strAttListName[2] = "Longitude_degrees_east" ;   dblAttList[2] = (double)glbParam->siteLong      ;
-    strAttListName[3] = "Range_Resolution"       ;   dblAttList[3] = (double)glbParam->dr            ;
-    strAttListName[4] = "Laser_Frec_1"           ;   dblAttList[4] = (double)glbParam->Laser_Frec[0] ;
-    strAttListName[5] = "Laser_Frec_2"           ;   dblAttList[5] = (double)glbParam->Laser_Frec[1] ;
-        Putt_Bulk_Att_Double( (int)ncid, (int)NC_GLOBAL, (int)6, (string*)strAttListName, (double*)dblAttList ) ;
-
-    // UNITS OF THE VARIABLES
-        Set_LALINET_Units_L0( (int)ncid, (int*)var_ids ) ;
-
-    if ( (retval = nc_enddef(ncid)) )
-        ERR(retval);
-
-    // PUTTING VARIABLES
-    size_t start[3], count[3];
-    start[0] = 0;   count[0] = 1 ; // glbParam.nEventsAVG; 
-    start[1] = 0;   count[1] = 1 ; // glbParam.nCh; 
-    start[2] = 0;   count[2] = glbParam->nBinsRaw ;
-    for( int e=0 ; e <glbParam->nEventsAVG ; e++ )
-    {
-        start[0] =e ;
-        for ( int c=0 ; c <glbParam->nCh ; c++ )
-        {
-            start[1] =c ;
-            if ( (retval = nc_put_vara_double((int)ncid, (int)var_ids[0], start, count, (double*)&dataToSave[e][c][0] ) ) )
-                ERR(retval);
-        }
-    }
-
-    PutVar( (int)ncid, (int)var_ids[1] , (const char*)"long"  , (long*)Raw_Data_Start_Time_sec       ) ; 
-    PutVar( (int)ncid, (int)var_ids[2] , (const char*)"long"  , (long*)Raw_Data_Stop_Time_sec        ) ;
-    PutVar( (int)ncid, (int)var_ids[3] , (const char*)"int"   , (int*)glbParam->iLambda             ) ;
-    PutVar( (int)ncid, (int)var_ids[4] , (const char*)"char"  , (char*)glbParam->sPol               ) ;
-    PutVar( (int)ncid, (int)var_ids[5] , (const char*)"double", (double*)glbParam->iMax_mVLic       ) ;
-    PutVar( (int)ncid, (int)var_ids[6] , (const char*)"int"   , (int*)glbParam->DAQ_Type             ) ;
-    PutVar( (int)ncid, (int)var_ids[7] , (const char*)"int"   , (int*)glbParam->PMT_Voltage         ) ;
-    PutVar( (int)ncid, (int)var_ids[8] , (const char*)"int"   , (int*)glbParam->nShots              ) ;
-    PutVar( (int)ncid, (int)var_ids[9] , (const char*)"double", (double*)glbParam->aZenith          ) ;
-    PutVar( (int)ncid, (int)var_ids[10], (const char*)"double", (double*)glbParam->aAzimuth         ) ;
-    PutVar( (int)ncid, (int)var_ids[13], (const char*)"int"   , (int*)glbParam->iADCbits            ) ;
-    PutVar( (int)ncid, (int)var_ids[14], (const char*)"int"   , (int*)glbParam->Laser_Src           ) ;
-    PutVar( (int)ncid, (int)var_ids[15], (const char*)"int"   , (int*)glbParam->nBins_Ch         ) ;
-
-    if ( (retval = nc_close(ncid)) )
-        ERR(retval);
-}
-*/
 
 void CNetCDF_Lidar::Add_Noise_LALINET_NCDF_PDL0( string *Path_File_Out, strcGlobalParameters *glbParam, double **data_Noise )
 {
@@ -1138,26 +1081,20 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL1( char *Path_File_Out, strcGlobalParam
     
     DefineVariable( (int)nc_id_group_L1, (char*)"range"                   , (const char*)"double", (int)1, (int*)&dim_ids[2], (int*)&var_ids[11] ) ; // range (ex points)
 
-    if ( glbParam->iLambda[glbParam->indxWL_PDL1[0]] == 355 )
+    string strMolExt, strMolBck;
+    int lambda = glbParam->iLambda[glbParam->indxWL_PDL1[0]];
+    if ( lambda > 0 )
     {
-        DefineVariable( (int)nc_id_group_L1_MolData, (char*)"Molecular_Extinction_355nm" , (const char*)"double", (int)1, (int*)&id_dims_Mol_range[0], (int*)&var_ids[13] ) ; // Alpha Mol.
-        DefineVariable( (int)nc_id_group_L1_MolData, (char*)"Molecular_Backscatter_355nm", (const char*)"double", (int)1, (int*)&id_dims_Mol_range[0], (int*)&var_ids[14] ) ; // Beta Mol.
-    }
-    else if (glbParam->iLambda[glbParam->indxWL_PDL1[0]] == 532)
-    {
-        DefineVariable( (int)nc_id_group_L1_MolData, (char*)"Molecular_Extinction_532nm" , (const char*)"double", (int)1, (int*)&id_dims_Mol_range[0], (int*)&var_ids[13] ) ; // Alpha Mol.
-        DefineVariable( (int)nc_id_group_L1_MolData, (char*)"Molecular_Backscatter_532nm", (const char*)"double", (int)1, (int*)&id_dims_Mol_range[0], (int*)&var_ids[14] ) ; // Beta Mol.
-    }
-    else if (glbParam->iLambda[glbParam->indxWL_PDL1[0]] == 1064)
-    {
-        DefineVariable( (int)nc_id_group_L1_MolData, (char*)"Molecular_Extinction_1064nm" , (const char*)"double", (int)1, (int*)&id_dims_Mol_range[0], (int*)&var_ids[13] ) ; // Alpha Mol.
-        DefineVariable( (int)nc_id_group_L1_MolData, (char*)"Molecular_Backscatter_1064nm", (const char*)"double", (int)1, (int*)&id_dims_Mol_range[0], (int*)&var_ids[14] ) ; // Beta Mol.
+        strMolExt = "Molecular_Extinction_" + to_string(lambda) + "nm";
+        strMolBck = "Molecular_Backscatter_" + to_string(lambda) + "nm";
     }
     else
     {
-        DefineVariable( (int)nc_id_group_L1_MolData, (char*)"Molecular_Extinction" , (const char*)"double", (int)1, (int*)&id_dims_Mol_range[0], (int*)&var_ids[13] ) ; // Alpha Mol.
-        DefineVariable( (int)nc_id_group_L1_MolData, (char*)"Molecular_Backscatter", (const char*)"double", (int)1, (int*)&id_dims_Mol_range[0], (int*)&var_ids[14] ) ; // Beta Mol.        
-    }    
+        strMolExt = "Molecular_Extinction";
+        strMolBck = "Molecular_Backscatter";
+    }
+    DefineVariable( (int)nc_id_group_L1_MolData, (char*)strMolExt.c_str(), (const char*)"double", (int)1, (int*)&id_dims_Mol_range[0], (int*)&var_ids[13] ) ; // Alpha Mol.
+    DefineVariable( (int)nc_id_group_L1_MolData, (char*)strMolBck.c_str(), (const char*)"double", (int)1, (int*)&id_dims_Mol_range[0], (int*)&var_ids[14] ) ; // Beta Mol.    
 
     DefineVariable( (int)nc_id_group_L1_MolData, (char*)"range"           , (const char*)"double", (int)1, (int*)&id_dims_Mol_range[0], (int*)&var_ids[17] ) ; // range (ex points)
     DefineVariable( (int)nc_id_group_L1_MolData, (char*)"Temperature_K"   , (const char*)"double", (int)1, (int*)&id_dims_Mol_range[0], (int*)&var_ids[7]  ) ; // Temperature profile
@@ -1258,9 +1195,66 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL1( char *Path_File_Out, strcGlobalParam
 
     if ( (retval = nc_close(nc_id) ) )
         ERR(retval);
+
+    {   // SAVE AUTOMATIC GLUING RESULT AND RADIOSONDE HEADER TO NETCDF
+        std::string gluing_txt = std::string(Path_File_Out) + "_gluing.txt";
+        FILE *f_check = fopen(gluing_txt.c_str(), "rb");
+        if (f_check)
+        {
+            fseek(f_check, 0, SEEK_END);
+            long f_size = ftell(f_check);
+            fclose(f_check);
+            if (f_size > 0)
+            {
+                printf("\nSaving Automatic Gluing output to NetCDF file: %s inside group L1_Data ...\n", Path_File_Out);
+                save_text_to_netcdf(gluing_txt.c_str(), (const char*)Path_File_Out, "Automatic_Gluing_Result", "Automatic_Gluing_Result_size", "L1_Data");
+            }
+            remove(gluing_txt.c_str());
+        }
+
+        {   // SAVE RADIOSONDE HEADER TO NETCDF
+            std::string radiosonde_header_txt = "";
+            std::string candidate_paths[5];
+            int num_candidates = 0;
+
+            if (glbParam && strlen(glbParam->exeFile) > 0)
+            {
+                std::string exe_path = glbParam->exeFile;
+                size_t last_slash = exe_path.find_last_of('/');
+                std::string exe_dir = (last_slash != std::string::npos) ? exe_path.substr(0, last_slash) : ".";
+                candidate_paths[num_candidates++] = exe_dir + "/radiosonde_header.txt";
+            }
+            candidate_paths[num_candidates++] = "./radiosonde_header.txt";
+            candidate_paths[num_candidates++] = "./LPP_L1/radiosonde_header.txt";
+            candidate_paths[num_candidates++] = "../LPP_L1/radiosonde_header.txt";
+            candidate_paths[num_candidates++] = std::string(Path_File_Out) + "_radiosonde_header.txt";
+
+            for (int i = 0; i < num_candidates; i++)
+            {
+                FILE *f_check = fopen(candidate_paths[i].c_str(), "rb");
+                if (f_check)
+                {
+                    fseek(f_check, 0, SEEK_END);
+                    long f_size = ftell(f_check);
+                    fclose(f_check);
+                    if (f_size > 0)
+                    {
+                        radiosonde_header_txt = candidate_paths[i];
+                        break;
+                    }
+                }
+            }
+            if (!radiosonde_header_txt.empty())
+            {
+                printf("\nSaving Radiosonde Header output to NetCDF file: %s inside group /L1_Data/Molecular_Data ...\n", Path_File_Out);
+                save_text_to_netcdf(radiosonde_header_txt.c_str(), (const char*)Path_File_Out, "Radiosonde_Header", "Radiosonde_Header_size", "/L1_Data/Molecular_Data");
+                remove(radiosonde_header_txt.c_str());
+            }
+        }
+    }
 }
 
-void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParameters *glbParam, CDataLevel_2 *oDL2 )
+void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParameters *glbParam, CDataLevel_2 *oDL2, CMolecularData *oMolData, strcErrorSignalSet *errSigSet )
 {
     int retval, nc_id ;
     if ( ( retval = nc_open( Path_File_Out, NC_WRITE, &nc_id ) ) )
@@ -1271,6 +1265,36 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParam
     int nc_id_group_L2 ;
     if ( (retval = nc_def_grp ( (int)nc_id, (const char*)"L2_Data", (int*)&nc_id_group_L2 ) ) )
         ERR(retval) ;
+
+    int nc_id_group_L2_MolData ;
+    if ( (retval = nc_def_grp ( (int)nc_id_group_L2, (const char*)"Molecular_Data", (int*)&nc_id_group_L2_MolData ) ) )
+        ERR(retval) ;
+    int id_dims_Mol_range[1] ;
+    DefineDims( (int)nc_id_group_L2_MolData, (char*)"range", (int)glbParam->nBins, (int*)&id_dims_Mol_range[0] ) ;
+
+    int *var_id_mol_ext = (int*) new int [glbParam->nCh_to_process_L2] ;
+    int *var_id_mol_bck = (int*) new int [glbParam->nCh_to_process_L2] ;
+    int *var_id_mol_pr2 = (int*) new int [glbParam->nCh_to_process_L2] ;
+    for (int w = 0; w < glbParam->nCh_to_process_L2; w++)
+    {
+        string strMolExt, strMolBck, strMolPr2;
+        int lambda = glbParam->iLambda[glbParam->indxWL_PDL2[w]];
+        if ( lambda > 0 )
+        {
+            strMolExt = "Molecular_Extinction_" + to_string(lambda) + "nm";
+            strMolBck = "Molecular_Backscatter_" + to_string(lambda) + "nm";
+            strMolPr2 = "pr2Mol_" + to_string(lambda) + "nm";
+        }
+        else
+        {
+            strMolExt = "Molecular_Extinction";
+            strMolBck = "Molecular_Backscatter";
+            strMolPr2 = "pr2Mol";
+        }
+        DefineVariable( (int)nc_id_group_L2_MolData, (char*)strMolExt.c_str(), (const char*)"double", (int)1, (int*)&id_dims_Mol_range[0], (int*)&var_id_mol_ext[w] ) ; // Alpha Mol.
+        DefineVariable( (int)nc_id_group_L2_MolData, (char*)strMolBck.c_str(), (const char*)"double", (int)1, (int*)&id_dims_Mol_range[0], (int*)&var_id_mol_bck[w] ) ; // Beta Mol.
+        DefineVariable( (int)nc_id_group_L2_MolData, (char*)strMolPr2.c_str(), (const char*)"double", (int)1, (int*)&id_dims_Mol_range[0], (int*)&var_id_mol_pr2[w] ) ; // pr2Mol
+    }
 
 // id_dims_aer_3D[0]: time (nEventsAVG)
 // id_dims_aer_3D[1]: LRs (nLRs)
@@ -1287,6 +1311,7 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParam
     id_dims_pr2[2] = id_dims_aer_3D[2] ; // range
 
     int var_ids[NVARS_LALINET_L2] ;
+    DefineVariable( (int)nc_id_group_L2, (char*)"Raw_Lidar_Data_L2_std"          , (const char*)"double", (int)num_dim_var, (int*)&id_dims_pr2[0]    , (int*)&var_ids[0]  ) ;
     DefineVariable( (int)nc_id_group_L2, (char*)"Range_Corrected_Lidar_Signal_L2", (const char*)"double", (int)num_dim_var, (int*)&id_dims_pr2[0]    , (int*)&var_ids[2]  ) ;
     DefineVariable( (int)nc_id_group_L2, (char*)"Start_Time_AVG_L2"              , (const char*)"int"   , (int)1          , (int*)&id_dims_aer_3D[0] , (int*)&var_ids[3]  ) ;
     DefineVariable( (int)nc_id_group_L2, (char*)"Stop_Time_AVG_L2"               , (const char*)"int"   , (int)1          , (int*)&id_dims_aer_3D[0] , (int*)&var_ids[4]  ) ;
@@ -1305,52 +1330,73 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParam
         indx_id[0] = 15 + w*3    ;
         indx_id[1] = 15 + w*3 +1 ;
         indx_id[2] = 15 + w*3 +2 ;
-        if ( glbParam->iLambda[glbParam->indxWL_PDL2[w]] == 355 )
+
+        string strAerExt, strAerBck, strAOD;
+        int lambda = glbParam->iLambda[glbParam->indxWL_PDL2[w]];
+        if ( lambda > 0 )
         {
-            DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Extinction_355nm_LR" , (const char*)"double", (int)3, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[0]] ) ;
-            DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Backscatter_355nm_LR", (const char*)"double", (int)3, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[1]] ) ;
-            DefineVariable( (int)nc_id_group_L2, (char*)"AOD_LR_355nm"                , (const char*)"double", (int)2, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[2]] ) ;
-            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[0]], (const char*)"units", (size_t)strlen("1/m"), (const char*)"1/m") ) )
-                ERR(retval);
-            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[1]], (const char*)"units", (size_t)strlen("1/m*sr"), (const char*)"1/m*sr") ) )
-                ERR(retval);
-            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[2]], (const char*)"units", (size_t)strlen("-"), (const char*)"-") ) )
-                ERR(retval);
+            strAerExt = "Aerosol_Extinction_"  + to_string(lambda) + "nm_LR";
+            strAerBck = "Aerosol_Backscatter_" + to_string(lambda) + "nm_LR";
+            strAOD    = "AOD_LR_"              + to_string(lambda) + "nm";
         }
-        else if ( glbParam->iLambda[glbParam->indxWL_PDL2[w]] == 351 )
+        else
         {
-            DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Extinction_351nm_LR" , (const char*)"double", (int)3, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[0]] ) ;
-            DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Backscatter_351nm_LR", (const char*)"double", (int)3, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[1]] ) ;
-            DefineVariable( (int)nc_id_group_L2, (char*)"AOD_LR_351nm"                , (const char*)"double", (int)2, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[2]] ) ;
-            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[0]], (const char*)"units", (size_t)strlen("1/m"), (const char*)"1/m") ) )
-                ERR(retval);
-            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[1]], (const char*)"units", (size_t)strlen("1/m*sr"), (const char*)"1/m*sr") ) )
-                ERR(retval);
-            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[2]], (const char*)"units", (size_t)strlen("-"), (const char*)"-") ) )
-                ERR(retval);
+            strAerExt = "Aerosol_Extinction_LR";
+            strAerBck = "Aerosol_Backscatter_LR";
+            strAOD    = "AOD_LR";
         }
-        else if ( glbParam->iLambda[glbParam->indxWL_PDL2[w]] == 532 )
+
+        DefineVariable( (int)nc_id_group_L2, (char*)strAerExt.c_str(), (const char*)"double", (int)3, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[0]] ) ;
+        DefineVariable( (int)nc_id_group_L2, (char*)strAerBck.c_str(), (const char*)"double", (int)3, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[1]] ) ;
+        DefineVariable( (int)nc_id_group_L2, (char*)strAOD.c_str()   , (const char*)"double", (int)2, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[2]] ) ;
+
+        if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[0]], (const char*)"units", (size_t)strlen("1/m"), (const char*)"1/m") ) )
+            ERR(retval);
+        if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[1]], (const char*)"units", (size_t)strlen("1/m*sr"), (const char*)"1/m*sr") ) )
+            ERR(retval);
+        if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[2]], (const char*)"units", (size_t)strlen("-"), (const char*)"-") ) )
+            ERR(retval);
+    }
+
+    int id_dims_2D_t_b[2] = { id_dims_aer_3D[0], id_dims_aer_3D[2] }; // [time, range]
+    int *var_id_alphaAer_meanErr = nullptr;
+    int *var_id_betaAer_meanErr  = nullptr;
+    int *var_id_alphaAer_stdErr  = nullptr;
+    int *var_id_betaAer_stdErr   = nullptr;
+
+    int nc_id_group_L2_ErrSet = -1;
+    bool save_MC_err = (glbParam->MonteCarlo_N_SigSet_Err >= 1 && errSigSet != nullptr);
+    if ( save_MC_err )
+    {
+        if ( (retval = nc_def_grp( (int)nc_id_group_L2, (const char*)"Error_Data_Set", (int*)&nc_id_group_L2_ErrSet )) )
+            ERR(retval);
+
+        var_id_alphaAer_meanErr = (int*) new int [glbParam->nCh_to_process_L2];
+        var_id_betaAer_meanErr  = (int*) new int [glbParam->nCh_to_process_L2];
+        var_id_alphaAer_stdErr  = (int*) new int [glbParam->nCh_to_process_L2];
+        var_id_betaAer_stdErr   = (int*) new int [glbParam->nCh_to_process_L2];
+
+        for (int w = 0; w < glbParam->nCh_to_process_L2; w++)
         {
-            DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Extinction_532nm_LR" , (const char*)"double", (int)3, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[0]] ) ;
-            DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Backscatter_532nm_LR", (const char*)"double", (int)3, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[1]] ) ;
-            DefineVariable( (int)nc_id_group_L2, (char*)"AOD_LR_532nm"                , (const char*)"double", (int)2, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[2]] ) ;
-            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[0]], (const char*)"units", (size_t)strlen("1/m"), (const char*)"1/m") ) )
+            int lambda = glbParam->iLambda[glbParam->indxWL_PDL2[w]];
+
+            string strAlphaMean = "Aerosol_Extinction_meanErrSet_" + to_string(lambda) + "nm";
+            string strBetaMean  = "Aerosol_Backscatter_meanErrSet_"  + to_string(lambda) + "nm";
+            string strAlphaStd  = "Aerosol_Extinction_stdErrSet_"  + to_string(lambda) + "nm";
+            string strBetaStd   = "Aerosol_Backscatter_stdErrSet_"   + to_string(lambda) + "nm";
+
+            DefineVariable( (int)nc_id_group_L2_ErrSet, (char*)strAlphaMean.c_str(), (const char*)"double", (int)2, (int*)&id_dims_2D_t_b[0], (int*)&var_id_alphaAer_meanErr[w] );
+            DefineVariable( (int)nc_id_group_L2_ErrSet, (char*)strBetaMean.c_str() , (const char*)"double", (int)2, (int*)&id_dims_2D_t_b[0], (int*)&var_id_betaAer_meanErr[w]  );
+            DefineVariable( (int)nc_id_group_L2_ErrSet, (char*)strAlphaStd.c_str() , (const char*)"double", (int)2, (int*)&id_dims_2D_t_b[0], (int*)&var_id_alphaAer_stdErr[w]  );
+            DefineVariable( (int)nc_id_group_L2_ErrSet, (char*)strBetaStd.c_str()  , (const char*)"double", (int)2, (int*)&id_dims_2D_t_b[0], (int*)&var_id_betaAer_stdErr[w]   );
+
+            if ( ( retval = nc_put_att_text( (int)nc_id_group_L2_ErrSet, (int)var_id_alphaAer_meanErr[w], (const char*)"units", (size_t)strlen("1/m"), (const char*)"1/m") ) )
                 ERR(retval);
-            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[1]], (const char*)"units", (size_t)strlen("1/m*sr"), (const char*)"1/m*sr") ) )
+            if ( ( retval = nc_put_att_text( (int)nc_id_group_L2_ErrSet, (int)var_id_betaAer_meanErr[w] , (const char*)"units", (size_t)strlen("1/m*sr"), (const char*)"1/m*sr") ) )
                 ERR(retval);
-            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[2]], (const char*)"units", (size_t)strlen("-"), (const char*)"-") ) )
+            if ( ( retval = nc_put_att_text( (int)nc_id_group_L2_ErrSet, (int)var_id_alphaAer_stdErr[w] , (const char*)"units", (size_t)strlen("1/m"), (const char*)"1/m") ) )
                 ERR(retval);
-        }
-        else if ( glbParam->iLambda[glbParam->indxWL_PDL2[w]] == 1064 )
-        {
-            DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Extinction_1064nm_LR" , (const char*)"double", (int)3, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[0]] ) ;
-            DefineVariable( (int)nc_id_group_L2, (char*)"Aerosol_Backscatter_1064nm_LR", (const char*)"double", (int)3, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[1]] ) ;
-            DefineVariable( (int)nc_id_group_L2, (char*)"AOD_LR_1064nm"                , (const char*)"double", (int)2, (int*)&id_dims_aer_3D[0], (int*)&var_ids[indx_id[2]] ) ;
-            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[0]], (const char*)"units", (size_t)strlen("1/m"), (const char*)"1/m") ) )
-                ERR(retval);
-            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[1]], (const char*)"units", (size_t)strlen("1/m*sr"), (const char*)"1/m*sr") ) )
-                ERR(retval);
-            if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2, (int)var_ids[indx_id[2]], (const char*)"units", (size_t)strlen("-"), (const char*)"-") ) )
+            if ( ( retval = nc_put_att_text( (int)nc_id_group_L2_ErrSet, (int)var_id_betaAer_stdErr[w]  , (const char*)"units", (size_t)strlen("1/m*sr"), (const char*)"1/m*sr") ) )
                 ERR(retval);
         }
     }
@@ -1364,13 +1410,7 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParam
     ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, (const char*)"indxWL_PDL2", (const char*)"int"    , (int*)&indxWL_PDL2 ) ;
     ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, (const char*)"R_ref"      , (const char*)"double" , (double*)&R_ref    ) ;
 
-    if ( ( retval = nc_put_att_int( (int)nc_id_group_L2, (int)NC_GLOBAL, (const char*)"indxChannel_for_Fernald_inv", NC_INT, 1, (const int*)&indxWL_PDL2 ) ) )
-        ERR(retval);
-    if ( ( retval = nc_put_att_int( (int)nc_id_group_L2, (int)NC_GLOBAL, (const char*)"Wavelength_Inverted", NC_INT, 1, (const int*)&glbParam->iLambda[indxWL_PDL2] ) ) )
-        ERR(retval);
     if ( ( retval = nc_put_att_int( (int)nc_id_group_L2, (int)NC_GLOBAL, (const char*)"Averaged_Profiles_L2", NC_INT, 1, (const int*)&glbParam->numEventsToAvg ) ) )
-        ERR(retval);
-    if ( ( retval = nc_put_att_double( (int)nc_id_group_L2, (int)NC_GLOBAL, (const char*)"R_Ref", NC_DOUBLE, 1, (const double*)&R_ref ) ) )
         ERR(retval);
 
     Set_LALINET_Units_L2( (int)nc_id_group_L2, (int*)var_ids ) ;
@@ -1379,6 +1419,7 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParam
                     ERR(retval);
 
     size_t start_3D[3], count_3D[3] ;
+    size_t start_2D[2], count_2D[2] ;
     size_t start_ES[2], count_ES[2] ;
     size_t start_AOD[2], count_AOD[2] ;
     size_t start_pr[3], count_pr[3] ;
@@ -1387,7 +1428,10 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParam
     start_3D[1] = 0; count_3D[1] = 1 ; // LRs
     start_3D[2] = 0; count_3D[2] = glbParam->nBins  ; // range
 
-    start_ES[0] = 0;    count_ES[0] = 1 ;  // TIME
+    start_2D[0] = 0; count_2D[0] = 1 ; // time
+    start_2D[1] = 0; count_2D[1] = glbParam->nBins ; // range
+
+    start_ES[0]  = 0;    count_ES[0] = 1 ;  // TIME
     start_ES [1] = 0;    count_ES [1] = glbParam->nCh ; // CHANNELS
 
     start_AOD[0] = 0;  count_AOD[0] = 1 ; // time
@@ -1424,7 +1468,20 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParam
                     ERR(retval);
             }
 
-            if( w==0 )
+            if ( save_MC_err )
+            {
+                start_2D[0] = e ;
+                if ( (retval = nc_put_vara_double((int)nc_id_group_L2_ErrSet, var_id_alphaAer_meanErr[w], start_2D, count_2D, (double*)&errSigSet->alphaAer_meanErrSet[w][e][0] ) ) )
+                    ERR(retval);
+                if ( (retval = nc_put_vara_double((int)nc_id_group_L2_ErrSet, var_id_betaAer_meanErr[w],  start_2D, count_2D, (double*)&errSigSet->betaAer_meanErrSet[w][e][0] ) ) )
+                    ERR(retval);
+                if ( (retval = nc_put_vara_double((int)nc_id_group_L2_ErrSet, var_id_alphaAer_stdErr[w],  start_2D, count_2D, (double*)&errSigSet->alphaAer_stdErrSet[w][e][0] ) ) )
+                    ERR(retval);
+                if ( (retval = nc_put_vara_double((int)nc_id_group_L2_ErrSet, var_id_betaAer_stdErr[w],   start_2D, count_2D, (double*)&errSigSet->betaAer_stdErrSet[w][e][0] ) ) )
+                    ERR(retval);
+            }
+
+            if( w==0 ) // w==0 BECAUSE IT IS DONE THE IN THE FIRST LOOP, BUT INSIDE IT GOES THROUGHT ALL THE CHANNELS
             {
                 for ( int c=0 ; c <glbParam->nCh ; c++ )
                 {
@@ -1432,6 +1489,12 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParam
                     start_pr[1] = c ;
                     if ( (retval = nc_put_vara_double((int)nc_id_group_L2, (int)var_ids[2], start_pr, count_pr, (double*)&oDL2->pr2[e][c][0])))
                         ERR(retval);
+
+                    if ( oDL2->data_File_L2_std != nullptr )
+                    {
+                        if ( (retval = nc_put_vara_double((int)nc_id_group_L2, (int)var_ids[0], start_pr, count_pr, (double*)&oDL2->data_File_L2_std[e][c][0])))
+                            ERR(retval);
+                    }
                 }
 
                 start_ES[0] =e ;
@@ -1441,8 +1504,16 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParam
         }
     }
 
-    PutVar( (int)nc_id_group_L2, (int)var_ids[3], (const char*)"int", (int*)oDL2->Start_Time_AVG_L2 ) ;
-    PutVar( (int)nc_id_group_L2, (int)var_ids[4], (const char*)"int", (int*)oDL2->Stop_Time_AVG_L2 ) ;
+    if ( save_MC_err )
+    {
+        delete[] var_id_alphaAer_meanErr;
+        delete[] var_id_betaAer_meanErr;
+        delete[] var_id_alphaAer_stdErr;
+        delete[] var_id_betaAer_stdErr;
+    }
+
+    PutVar( (int)nc_id_group_L2, (int)var_ids[3], (const char*)"int", (int*)glbParam->Raw_Data_Start_Time_AVG ) ;
+    PutVar( (int)nc_id_group_L2, (int)var_ids[4], (const char*)"int", (int*)glbParam->Raw_Data_Stop_Time_AVG ) ;
 
     PutVar( (int)nc_id_group_L2, (int)var_ids[5] , (const char*)"double", (double*)glbParam->aZenithAVG  ) ;
     PutVar( (int)nc_id_group_L2, (int)var_ids[6] , (const char*)"double", (double*)glbParam->aAzimuthAVG ) ;
@@ -1456,8 +1527,39 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParam
     PutVar( (int)nc_id_group_L2, (int)var_ids[12], (const char*)"double", (double*)&glbParam->r[0] ) ;
     PutVar( (int)nc_id_group_L2, (int)var_ids[13], (const char*)"double", (double*)&oDL2->CofM[0] ) ;
 
-            if ( (retval = nc_close(nc_id) ) )
-                ERR(retval);
+    if ( oMolData != nullptr )
+    {
+        for (int w = 0; w < glbParam->nCh_to_process_L2; w++)
+        {
+            PutVar( (int)nc_id_group_L2_MolData, (int)var_id_mol_ext[w], (const char*)"double", (double*)&oMolData->dataMol.alphaMol[w][0] ) ;
+            PutVar( (int)nc_id_group_L2_MolData, (int)var_id_mol_bck[w], (const char*)"double", (double*)&oMolData->dataMol.betaMol[w][0] ) ;
+            PutVar( (int)nc_id_group_L2_MolData, (int)var_id_mol_pr2[w], (const char*)"double", (double*)&oMolData->dataMol.pr2Mol[w][0] ) ;
+        }
+    }
+    delete[] var_id_mol_ext ;
+    delete[] var_id_mol_bck ;
+    delete[] var_id_mol_pr2 ;
+
+    if ( (retval = nc_close(nc_id) ) )
+        ERR(retval);
+
+    // SAVE AUTOMATIC GLUING RESULT TO NETCDF
+    {
+        std::string gluing_txt = std::string(Path_File_Out) + "_gluing.txt";
+        FILE *f_check = fopen(gluing_txt.c_str(), "rb");
+        if (f_check)
+        {
+            fseek(f_check, 0, SEEK_END);
+            long f_size = ftell(f_check);
+            fclose(f_check);
+            if (f_size > 0)
+            {
+                printf("\nSaving Automatic Gluing output to NetCDF file: %s inside group L2_Data ...\n", Path_File_Out);
+                save_text_to_netcdf(gluing_txt.c_str(), (const char*)Path_File_Out, "Automatic_Gluing_Result", "Automatic_Gluing_Result_size", "L2_Data");
+            }
+            remove(gluing_txt.c_str());
+        }
+    }
 }
 
 void CNetCDF_Lidar::Add_AERONET_to_NETCDF( char *Path_File_Out, strcGlobalParameters *glbParam, CDataLevel_2 *oDL2 )
@@ -1568,8 +1670,6 @@ void CNetCDF_Lidar::Add_AERONET_to_NETCDF( char *Path_File_Out, strcGlobalParame
             }
         }
     }
-    
-
         if ( (retval = nc_enddef(nc_id)) )
             ERR(retval);
 

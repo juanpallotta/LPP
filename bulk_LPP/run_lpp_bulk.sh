@@ -90,8 +90,8 @@ if [ ! -d "$PATH_IN" ]; then
     exit 1
 fi
 
-if [ ! -d "$Path_To_Molecular_File" ]; then
-    echo -e "${RED}${BOLD}ERROR:${NC} Path_To_Molecular_File directory does not exist: ${YELLOW}$Path_To_Molecular_File${NC}"
+if [ ! -e "$Path_To_Molecular_File" ]; then
+    echo -e "${RED}${BOLD}ERROR:${NC} Path_To_Molecular_File path does not exist: ${YELLOW}$Path_To_Molecular_File${NC}"
     exit 1
 fi
 
@@ -121,19 +121,20 @@ for day_dir in "${PATH_IN%/}"/*/; do
     # 2. Get the dark files folder path: PATH_IN/YYYYMMDD/dark_current/
     dark_folder="${day_dir}dark_current"
     
-    # 3. Find the radiosonde file (take the first one found if multiple exist)
-    radio_file=$(find "$Path_To_Molecular_File" -name "rad_*_${day_folder}*.csv" | head -n 1)
-    if [ -z "$radio_file" ]; then
-        echo -e "${YELLOW}${BOLD}WARNING:${NC} No radiosonde file found for day ${CYAN}$day_folder${NC} in ${YELLOW}$Path_To_Molecular_File${NC}. Skipping."
-        mkdir -p "$PATH_TO_OUTPUT"
-        cat <<EOF > "${PATH_TO_OUTPUT}/${day_folder}_error.md"
-# Error Processing Date $day_folder
+    # 3. Find the radiosonde file or fallback to configured path
+    radio_file=""
+    if [ -d "$Path_To_Molecular_File" ]; then
+        radio_file=$(find "$Path_To_Molecular_File" -name "rad_*_${day_folder}*.csv" | head -n 1)
+    elif [ -f "$Path_To_Molecular_File" ]; then
+        # Check if file name itself matches day_folder pattern
+        if [[ "$(basename "$Path_To_Molecular_File")" =~ rad_.*_${day_folder}.*\.csv ]]; then
+            radio_file="$Path_To_Molecular_File"
+        fi
+    fi
 
-- **Error Type:** Missing Radiosonde File
-- **Details:** No radiosonde CSV file matching \`rad_*_${day_folder}*.csv\` was found in directory \`$Path_To_Molecular_File\`.
-- **Timestamp:** $(date)
-EOF
-        continue
+    if [ -z "$radio_file" ]; then
+        echo -e "${YELLOW}${BOLD}INFO:${NC} Radiosonde file matching date ${CYAN}$day_folder${NC} not found. Fallback to configured Path_To_Molecular_File: ${YELLOW}$Path_To_Molecular_File${NC}"
+        radio_file="$Path_To_Molecular_File"
     fi
     
     # ── Update File 1: PATH_TO_LPP/Lidar_Configuration_Files/LPP_Run_Settings.sh ──
@@ -157,8 +158,19 @@ EOF
         exit 1
     fi
     
+    # Comment out all PATH_DARK_FILES lines first
+    sed -e "s|^[[:space:]]*PATH_DARK_FILES[[:space:]]*=|# PATH_DARK_FILES =|" \
+        "$FILE_CONF" > "${FILE_CONF}.tmp" && mv "${FILE_CONF}.tmp" "$FILE_CONF"
+
+    # If the dark_current folder exists and contains files, uncomment the first occurrence and set the path
+    if [ -d "$dark_folder" ] && [ -n "$(find "$dark_folder" -maxdepth 1 -type f 2>/dev/null)" ]; then
+        sed -e "0,|^[[:space:]]*#[[:space:]]*PATH_DARK_FILES[[:space:]]*=[[:space:]]*.*|s||PATH_DARK_FILES = ${dark_folder}/|" \
+            "$FILE_CONF" > "${FILE_CONF}.tmp" && mv "${FILE_CONF}.tmp" "$FILE_CONF"
+    else
+        echo -e "${YELLOW}${BOLD}INFO:${NC} Dark current folder ${CYAN}$dark_folder${NC} not found or empty. Commenting out PATH_DARK_FILES in ${YELLOW}$FILE_CONF${NC}"
+    fi
+
     sed \
-        -e "s|^[[:space:]]*PATH_DARK_FILES[[:space:]]*=[[:space:]]*.*|PATH_DARK_FILES = ${dark_folder}/|" \
         -e "s|^[[:space:]]*Path_To_Molecular_File[[:space:]]*=[[:space:]]*.*|Path_To_Molecular_File = ${radio_file}|" \
         "$FILE_CONF" > "${FILE_CONF}.tmp" && mv "${FILE_CONF}.tmp" "$FILE_CONF"
         

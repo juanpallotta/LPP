@@ -80,6 +80,8 @@ struct strcGlobalParameters
 	int 	nChMax 					;
 	int 	*indx_gluing_Low_AN		;
 	int 	*indx_gluing_High_PHO	;
+	int 	nIndxsToGlue_Low_AN		;
+	int		nIndxsToGlue_High_PHO	;
 	int 	*indx_Ch_Pol_S			;
 	int 	*indx_Ch_Pol_P			;
 	double 	*Pol_Cal_Constant		;
@@ -132,6 +134,8 @@ struct strcGlobalParameters
 	double 	*aAzimuthAVG			;
 	int 	nEvents 				;
 	int 	nEventsAVG 				;
+	int 	nEventsAVG_L1 			;
+	int 	nEventsAVG_L2 			;
 	int		numEventsToAvg			;
 	int		numEventsToAvg_PDL1		;
 	int		numEventsToAvg_PDL2		;
@@ -152,6 +156,8 @@ struct strcGlobalParameters
 	double  *pres_Pa_agl			;
 	double  *temp_K_agl_AVG			;
 	double  *pres_Pa_agl_AVG		;
+	int     *Raw_Data_Start_Time	;
+	int     *Raw_Data_Stop_Time	    ;
 	int     *Raw_Data_Start_Time_AVG ;
 	int     *Raw_Data_Stop_Time_AVG  ;
 	char	StartDate[20]			;
@@ -200,7 +206,8 @@ struct strcMolecularData
 	double  *nMol 	   		=NULL	;
 	double 	*zr		   		=NULL	;
 	double 	*z_asl     		=NULL	;
-	double 	*MOD	   		=NULL	;
+	double 	**MODr	   		=NULL	;
+	double  **TM2r			=NULL	;
 	int 	nBins   	 			;
 	double  *pPa	   		=NULL	; // PRESSURE [Pa] FROM THE MODEL/RADIOSOUNDING TO BE SAVED IN THE NETCDF FILE
 	double  *tK 	   		=NULL	; // TEMPERATURE [K] THE MODEL/RADIOSOUNDING TO BE SAVED IN THE NETCDF FILE
@@ -210,15 +217,15 @@ struct strcMolecularData
 	double  LR_mol					;
 	int  	z_Mol_Max				;
 
-	int		**last_Indx_Mol_Low  	;
-	int		**last_Indx_Mol_High 	;
-	int		**last_Indx_Bkg_Low 	;
-	int		**last_Indx_Bkg_High	;
+	int		**last_Indx_Mol_Low  	; // [event][channel]
+	int		**last_Indx_Mol_High 	; // [event][channel]
+	int		**last_Indx_Bkg_Low 	; // [event][channel]
+	int		**last_Indx_Bkg_High	; // [event][channel]
 
-	double	**last_Range_Mol_Low  	;
-	double	**last_Range_Mol_High 	;
-	double	**last_Range_Bkg_Low 	;
-	double	**last_Range_Bkg_High	;
+	double	**last_Range_Mol_Low  	; // [event][channel]
+	double	**last_Range_Mol_High 	; // [event][channel]
+	double	**last_Range_Bkg_Low 	; // [event][channel]
+	double	**last_Range_Bkg_High	; // [event][channel]
 
 	double	heightRef_Inversion_ASL ;
 } ;
@@ -380,23 +387,23 @@ struct strcLidarDataOut
 
 struct strcErrorSignalSet
 {
-	double 	**pr_smooth		  	 ;
 	double 	**prNoisy		   	 ;
 	double 	**pr2Noisy		  	 ;
 
-	double 	**alphaAer_ErrSet ;
-	double 	*alphaAer_meanErrSet ;
-	double 	*alphaAer_stdErrSet  ;
-	double 	**betaAer_ErrSet 	 ;
-	double 	*betaAer_meanErrSet  ;
-	double 	*betaAer_stdErrSet   ;
+	double 	**alphaAer_ErrSet     ; // [N Monte Carlo][bin]
+	double 	**betaAer_ErrSet 	  ; // [N Monte Carlo][bin]
+	
+	double 	***alphaAer_meanErrSet ; // [N event AVG][bin]
+	double 	***betaAer_meanErrSet  ; // [N event AVG][bin]
+	double 	***alphaAer_stdErrSet  ; // [N event AVG][bin]
+	double 	***betaAer_stdErrSet   ; // [N event AVG][bin]
 
-	double 	**VAODr_ErrSet	   	 ;
-	double 	*VAODr_meanErrSet 	 ;
-	double 	*VAODr_stdErrSet  	 ;
+	// double 	**VAODr_ErrSet	   	 ;
+	// double 	*VAODr_meanErrSet 	 ;
+	// double 	*VAODr_stdErrSet  	 ;
 
-	double 	hVAOD_meanErrSet[4]	 ;
-	double 	hVAOD_stdErrSet [4]	 ;
+	// double 	hVAOD_meanErrSet[4]	 ;
+	// double 	hVAOD_stdErrSet [4]	 ;
 } ;
 
 struct strcRadioSoundingData

@@ -63,8 +63,7 @@ void 	get_full_path_to_soft_coded_values_file ( strcGlobalParameters* ) ;
 // MEMORY GETTERS 
 void    GetMem_DataFile             	( strcLidarDataFile*, strcGlobalParameters* ) ;
 void 	GetMem_indxMol					( strcIndexMol*, strcGlobalParameters* ) ;
-void    GetMem_evSig                	( strcLidarSignal*, strcGlobalParameters* ) ;
-void    GetMem_dataAer                  ( strcAerosolData*, strcGlobalParameters* ) ;
+// void    GetMem_dataAer                  ( strcAerosolData*, strcGlobalParameters* ) ;
 
 int 	CheckLidarDataBaseIntegrity ( strcLidarDataFile*, strcGlobalParameters*, int* ) ;
 int 	CheckLidarDataBaseIntegrityAVG ( strcLidarDataFile*, strcGlobalParameters*, int* ) ;

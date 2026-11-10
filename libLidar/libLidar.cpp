@@ -503,9 +503,8 @@ int Read_Overlap_File( char *ovlp_File, strcGlobalParameters *glbParam, double *
 		printf("\n Read_Overlap_File(...): Overlap file %s can't be openend\n", ovlp_File ) ;
 
 // GET THE NUMBER OF LINES (BINS) IN THE OVERLAP FILE
-	while( !feof(fid) )
+	while( fgets(line, 1024, fid) != NULL )
 	{
-		fgets(line, 1024, fid) ;
 		nRows_ovlpFile++       ;
 	}
 	nRows_ovlpFile--; // REMOVE THE HEADER
@@ -527,7 +526,11 @@ int Read_Overlap_File( char *ovlp_File, strcGlobalParameters *glbParam, double *
 	fseek( fid, 0, 0 ) ; // RESET THE POINTER
 
 	// READ THE HEADER
-	fgets(line, 1024, fid) ;
+	if ( fgets(line, 1024, fid) == NULL )
+	{
+		printf("\n Read_Overlap_File(...): Cannot read header from overlap file %s\n", ovlp_File) ;
+		return -1 ;
+	}
 	int 	c=0, i=0 ;
 	// char	*endptr ;
 	while( fgets(line, 1024, fid ) )
@@ -601,19 +604,6 @@ void GetMem_indxMol( strcIndexMol *indxMol, strcGlobalParameters *glbParam )
 	}
 }
 
-void GetMem_evSig( strcLidarSignal *evSig, strcGlobalParameters *glbParam )
-{
-    evSig->pr			= (double*) new double [glbParam->nBins] ; memset( evSig->pr	   , 0, ( sizeof(double) * glbParam->nBins ) ) ;
-    evSig->pr_no_DarkCur 	= (double*) new double [glbParam->nBins] ; memset( evSig->pr_no_DarkCur , 0, ( sizeof(double) * glbParam->nBins ) ) ;
-    evSig->pr_noBias 	= (double*) new double [glbParam->nBins] ; memset( evSig->pr_noBias, 0, ( sizeof(double) * glbParam->nBins ) ) ;
-    evSig->pr2			= (double*) new double [glbParam->nBins] ; memset( evSig->pr2	   , 0, ( sizeof(double) * glbParam->nBins ) ) ;
-    evSig->prFit		= (double*) new double [glbParam->nBins] ; memset( evSig->prFit	   , 0, ( sizeof(double) * glbParam->nBins ) ) ;
-    evSig->pr2Fit		= (double*) new double [glbParam->nBins] ; memset( evSig->pr2Fit   , 0, ( sizeof(double) * glbParam->nBins ) ) ;
-    evSig->pr2Glued		= (double*) new double [glbParam->nBins] ; memset( evSig->pr2Glued , 0, ( sizeof(double) * glbParam->nBins ) ) ;
-    evSig->prGlued 		= (double*) new double [glbParam->nBins] ; memset( evSig->prGlued  , 0, ( sizeof(double) * glbParam->nBins ) ) ;
-}
-
-
 // void GetMemVectorsFernaldInversion( strcFernaldInversion *fernaldVectors, int nBins )
 // {
 // 	fernaldVectors->pr2n 	   	  = (double*) new double [ nBins ] ;	memset( fernaldVectors->pr2n  		 , 0, sizeof(double) * nBins ) ;
@@ -629,12 +619,12 @@ void GetMem_evSig( strcLidarSignal *evSig, strcGlobalParameters *glbParam )
 // 	fernaldVectors->created = true ;
 // }
 
-void GetMem_dataAer( strcAerosolData *dataAer, strcGlobalParameters *glbParam )
-{
-    dataAer->alphaAer	 = (double*) new double [glbParam->nBins]   ; memset( dataAer->alphaAer, 0, ( glbParam->nBins * sizeof(double) ) ) ;
-    dataAer->betaAer	 = (double*) new double [glbParam->nBins]   ; memset( dataAer->betaAer , 0, ( glbParam->nBins * sizeof(double) ) ) ;
-    dataAer->VAODr		 = (double*) new double [glbParam->nBins]   ; memset( dataAer->VAODr   , 0, ( glbParam->nBins * sizeof(double) ) ) ;
-}
+// void GetMem_dataAer( strcAerosolData *dataAer, strcGlobalParameters *glbParam )
+// {
+//     dataAer->alphaAer	 = (double*) new double [glbParam->nBins]   ; memset( dataAer->alphaAer, 0, ( glbParam->nBins * sizeof(double) ) ) ;
+//     dataAer->betaAer	 = (double*) new double [glbParam->nBins]   ; memset( dataAer->betaAer , 0, ( glbParam->nBins * sizeof(double) ) ) ;
+//     dataAer->VAODr		 = (double*) new double [glbParam->nBins]   ; memset( dataAer->VAODr   , 0, ( glbParam->nBins * sizeof(double) ) ) ;
+// }
 
 int CheckLidarDataBaseIntegrity( strcLidarDataFile *dataFile, strcGlobalParameters *glbParam, int *evStatus )
 {
@@ -942,127 +932,6 @@ void FreeMemVectorsFernaldInversion( strcFernaldInversion *fernaldVectors )
 	delete[] fernaldVectors->prFit		;
 	delete[] fernaldVectors->intAlphaMol_r ;
 }
-/*
-void FernaldInversion( double *pr2, strcMolecularData *dataMol, strcGlobalParameters *glbParam, int indxRef, double ka, strcFernaldInversion *fernaldVectors, strcAerosolData *dataAer )
-{
-	cumtrapz( (double)glbParam->dr, (double*)dataMol->alphaMol, (int)glbParam->indxInitInversion, (int)glbParam->indxEndSig , fernaldVectors->intAlphaMol_r   ) ; // INTEGRALS ARE THRU SLANT PATH -> dr
-	trapz	( (double)glbParam->dr, (double*)dataMol->alphaMol, (int)glbParam->indxInitInversion, (int)indxRef		        , (double*)&fernaldVectors->intAlphaMol_Ref ) ; // INTEGRALS ARE THRU SLANT PATH -> dr
-
-// REFERENCE POINT CALCULATION
-	char sigTypeInversionUsed[10];
-	ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, "sigTypeInversionUsed", "string" , (char*)sigTypeInversionUsed ) ;
-	double pr2RefValue ;
-	if ( strcmp(sigTypeInversionUsed, "Fil") ==0 )
-	{
-		pr2RefValue = pr2[indxRef] ;
-	}
-	else
-	{
-		strcFitParam	fitParam ;
-		fitParam.indxInitFit = indxRef - 10 ;
-		fitParam.indxEndFit  = indxRef + 10 ;
-		fitParam.nFit	  	 = fitParam.indxEndFit - fitParam.indxInitFit +1 ;
-			RayleighFit   ( (double*)pr2, (double*)dataMol->pr2Mol, dataMol->nBins, "wB", "NOTall", (strcFitParam*)&fitParam, (double*)fernaldVectors->pr2Fit ) ;
-		pr2RefValue = fernaldVectors->pr2Fit[indxRef] ;
-	}
-
-	for ( int i=glbParam->indxInitInversion ; i < glbParam->nBins ; i++ )
-	{
-		fernaldVectors->pr2n[i] = pr2[i] / pr2RefValue ;
-		fernaldVectors->phi[i]	= 2*((KM-ka)/ka) * (fernaldVectors->intAlphaMol_r[i] - fernaldVectors->intAlphaMol_Ref) ;
-		fernaldVectors->p[i]   	= fernaldVectors->pr2n[i]*exp(-fernaldVectors->phi[i]) ;
-	}
-	cumtrapz( glbParam->dr, fernaldVectors->p, glbParam->indxInitInversion, (dataMol->nBins-1),  fernaldVectors->ip     ) ;
-	trapz   ( glbParam->dr, fernaldVectors->p, glbParam->indxInitInversion, indxRef 		  , &fernaldVectors->ipNref ) ;
-	for ( int i=glbParam->indxInitInversion ; i < glbParam->nBins ; i++ )
-	{
-		fernaldVectors->ipN[i] 	 = fernaldVectors->ip[i] - fernaldVectors->ipNref ;
-		fernaldVectors->betaT[i] = fernaldVectors->p[i] / ( (1/dataMol->betaMol[indxRef]) - (2/ka)* fernaldVectors->ipN[i] ) ;
-
-		dataAer->betaAer [i] = fernaldVectors->betaT[i] - dataMol->betaMol[i] ; // r
-		dataAer->alphaAer[i] = dataAer->betaAer[i]/ka  ; // r
-	}
-	int 	spamAvgWin ;
-	ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, "spamAvgWin", "int", &spamAvgWin ) ;
-	// smoothGSL( (double*)dataAer->alphaAer, (int)(glbParam->nBins), (int)spamAvgWin, (double*)dataAer->alphaAer ) ;
-	smooth( (double*)dataAer->alphaAer, (int)0, (int)(glbParam->nBins-1), (int)spamAvgWin, (double*)dataAer->alphaAer ) ;
-	for( int i=0 ; i <glbParam->indxInitSig ; i++ )
-		dataAer->alphaAer[i] = dataAer->alphaAer[glbParam->indxInitSig] ;
-
-// VAODr: VAOD PROFILE
-		cumtrapz( dataMol->dzr, dataAer->alphaAer, 0, (glbParam->nBins -1), dataAer->VAODr ) ; // VAODr=VAODh
-		// cumtrapz( dataMol->dzr, dataAer->alphaAer, 0, indxRef, dataAer->VAODr ) ; // VAODr=VAODh
-
-	int 	VAODheigh ; // ALS: ABOVE LIDAR SITE
-	ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, "VAOD_HEIGH0"	, "int", (int*)&VAODheigh ) ; dataAer->aVAOD[0] = dataAer->VAODr[ (int)round((VAODheigh-glbParam->siteASL)/dataMol->dzr) ] ; // OK
-	ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, "VAOD_HEIGH1"	, "int", (int*)&VAODheigh ) ; dataAer->aVAOD[1] = dataAer->VAODr[ (int)round((VAODheigh-glbParam->siteASL)/dataMol->dzr) ] ; // OK
-	ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, "VAOD_HEIGH2"	, "int", (int*)&VAODheigh ) ; dataAer->aVAOD[2] = dataAer->VAODr[ (int)round((VAODheigh-glbParam->siteASL)/dataMol->dzr) ] ; // OK
-	ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, "VAOD_HEIGH3"	, "int", (int*)&VAODheigh ) ; dataAer->aVAOD[3] = dataAer->VAODr[ (int)round((VAODheigh-glbParam->siteASL)/dataMol->dzr) ] ; // OK
-	ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, "VAOD_HEIGH_TOT", "int", (int*)&VAODheigh ) ; dataAer->VAOD     = dataAer->VAODr[ (int)round((VAODheigh-glbParam->siteASL)/dataMol->dzr) ] ; // OK
-	dataAer->SAOD  = dataAer->VAOD / cos( dataMol->zenith * PI/180 ) ;
-}
-
-void FernaldInversion_pr( double *pr, strcMolecularData *dataMol, strcGlobalParameters *glbParam, int indxRef, double ka, strcFernaldInversion *fernaldVectors, strcAerosolData *dataAer )
-{
-	cumtrapz( (double)glbParam->dr, (double*)dataMol->alphaMol, (int)glbParam->indxInitInversion, (int)glbParam->indxEndSig , fernaldVectors->intAlphaMol_r   ) ; // INTEGRALS ARE THRU SLANT PATH -> dr
-	trapz	( (double)glbParam->dr, (double*)dataMol->alphaMol, (int)glbParam->indxInitInversion, (int)indxRef		        , (double*)&fernaldVectors->intAlphaMol_Ref ) ; // INTEGRALS ARE THRU SLANT PATH -> dr
-
-// REFERENCE POINT CALCULATION
-	char sigTypeInversionUsed[10];
-	ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, "sigTypeInversionUsed", "string" , (char*)sigTypeInversionUsed ) ;
-	double prRefValue ;
-	if ( strcmp(sigTypeInversionUsed, "Fil") ==0 )
-		prRefValue = pr[indxRef] ;
-	else
-	{
-		strcFitParam	fitParam ;
-		fitParam.indxInitFit = indxRef - 10 ;
-		fitParam.indxEndFit  = indxRef + 10 ;
-		fitParam.nFit	  	 = fitParam.indxEndFit - fitParam.indxInitFit +1 ;
-			RayleighFit( (double*)pr, (double*)dataMol->prMol, dataMol->nBins, "wB", "NOTall", (strcFitParam*)&fitParam, (double*)fernaldVectors->prFit ) ;
-		prRefValue = fernaldVectors->prFit[indxRef] ;
-	}
-	double *prN = (double*) new double[ glbParam->nBins ] ;
-	for( int b=0 ; b <glbParam->nBins ; b++ )
-	{
-		prN[b] = pr[b] /prRefValue ;
-		fernaldVectors->pr2n[b] = prN[b] * pow( glbParam->r[b]/glbParam->r[indxRef], 2 ) ;
-	}
-
-	for ( int i=glbParam->indxInitInversion ; i < glbParam->nBins ; i++ )
-	{
-		fernaldVectors->phi[i]	= 2*((KM-ka)/ka) * (fernaldVectors->intAlphaMol_r[i] - fernaldVectors->intAlphaMol_Ref) ;
-		fernaldVectors->p[i]   	= fernaldVectors->pr2n[i]*exp(-fernaldVectors->phi[i]) ;
-	}
-	cumtrapz( glbParam->dr, fernaldVectors->p, glbParam->indxInitInversion, (dataMol->nBins-1),  fernaldVectors->ip     ) ;
-	trapz   ( glbParam->dr, fernaldVectors->p, glbParam->indxInitInversion, indxRef 		  , &fernaldVectors->ipNref ) ;
-	for ( int i=glbParam->indxInitInversion ; i < glbParam->nBins ; i++ )
-	{
-		fernaldVectors->ipN[i] 	 = fernaldVectors->ip[i] - fernaldVectors->ipNref ;
-		fernaldVectors->betaT[i] = fernaldVectors->p[i] / ( (1/dataMol->betaMol[indxRef]) - (2/ka)* fernaldVectors->ipN[i] ) ;
-
-		dataAer->betaAer [i] = fernaldVectors->betaT[i] - dataMol->betaMol[i] ; // r
-		dataAer->alphaAer[i] = dataAer->betaAer[i]/ka  ; // r
-	}
-	int 	spamAvgWin ;
-	ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, "spamAvgWin", "int", (int*)&spamAvgWin ) ;
-	// smoothGSL( (double*)dataAer->alphaAer, (int)(glbParam->nBins), (int)spamAvgWin, (double*)dataAer->alphaAer ) ;
-	smooth( (double*)dataAer->alphaAer, (int)0, (int)(glbParam->nBins-1), (int)spamAvgWin, (double*)dataAer->alphaAer ) ;
-	for( int i=0 ; i <glbParam->indxInitInversion ; i++ ) // for( int i=0 ; i <glbParam->indxInitSig ; i++ )
-		dataAer->alphaAer[i] = dataAer->alphaAer[glbParam->indxInitSig] ;
-
-// VAODr: VAOD PROFILE
-		cumtrapz( dataMol->dzr, dataAer->alphaAer, 0, (glbParam->nBins -1),  dataAer->VAODr ) ; // VAODr=VAODh
-		trapz   ( glbParam->dr, dataAer->alphaAer, 0, indxRef             , &dataAer->SAOD  ) ; // VAODr=VAODh
-
-	int 	VAODheigh ; // ALS: ABOVE LIDAR SITE
-	ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, "VAOD_HEIGH0"	, "int", (int*)&VAODheigh ) ; dataAer->aVAOD[0] = dataAer->VAODr[ (int)round((VAODheigh-glbParam->siteASL)/dataMol->dzr) ] ; // OK
-	ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, "VAOD_HEIGH1"	, "int", (int*)&VAODheigh ) ; dataAer->aVAOD[1] = dataAer->VAODr[ (int)round((VAODheigh-glbParam->siteASL)/dataMol->dzr) ] ; // OK
-	ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, "VAOD_HEIGH2"	, "int", (int*)&VAODheigh ) ; dataAer->aVAOD[2] = dataAer->VAODr[ (int)round((VAODheigh-glbParam->siteASL)/dataMol->dzr) ] ; // OK
-	ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, "VAOD_HEIGH3"	, "int", (int*)&VAODheigh ) ; dataAer->aVAOD[3] = dataAer->VAODr[ (int)round((VAODheigh-glbParam->siteASL)/dataMol->dzr) ] ; // OK
-	ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, "VAOD_HEIGH_TOT", "int", (int*)&VAODheigh ) ; dataAer->VAOD     = dataAer->VAODr[ (int)round((VAODheigh-glbParam->siteASL)/dataMol->dzr) ] ; // OK
-}
-*/
 
 /*
 void LowRangeCorrection( strcGlobalParameters *glbParam, double *sig )
@@ -1328,14 +1197,18 @@ void overlapCorrection( double *pr, int nBins, const char *ovlpFile )
 	{
 		if( i<22 )
 		{
-			fscanf(fp, " %s ", sOvlp)   ;
-			pr[i] = 0 ; // prCorr[i] = 0 ;
+			if( fscanf(fp, " %19s ", sOvlp) == 1 )
+			{
+				pr[i] = 0 ; // prCorr[i] = 0 ;
+			}
 		}
 		else
 		{
-			fscanf(fp, " %s ", sOvlp)   ;
-			ovlp[i] 	= atof(sOvlp)   ;
-			pr[i] 		= pr[i]/ovlp[i] ; // prCorr[i] 	= pr[i]/ovlp[i] ;
+			if( fscanf(fp, " %19s ", sOvlp) == 1 )
+			{
+				ovlp[i] 	= atof(sOvlp)   ;
+				pr[i] 		= pr[i]/ovlp[i] ; // prCorr[i] 	= pr[i]/ovlp[i] ;
+			}
 		}
 	}
 	fclose(fp) ;

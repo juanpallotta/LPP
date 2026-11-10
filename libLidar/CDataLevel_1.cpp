@@ -1,5 +1,6 @@
 
 #include "libLidar.hpp"
+#include "lidarMathFunc.hpp"
 #include "CDataLevel_1.hpp"  
 
 CDataLevel_1::CDataLevel_1( strcGlobalParameters *glbParam )
@@ -11,8 +12,11 @@ CDataLevel_1::CDataLevel_1( strcGlobalParameters *glbParam )
 	char compute_pbl_mask_buf[128] = {0} ;
 	ReadAnalysisParameter( glbParam->FILE_SOFT_CODED_VALUES, "COMPUTE_PBL_MASK", "string", compute_pbl_mask_buf, sizeof(compute_pbl_mask_buf) ) ;
 	strCompPBL.assign(compute_pbl_mask_buf) ;
-
+	
 	oLOp = (CLidar_Operations*) new CLidar_Operations( (strcGlobalParameters*)glbParam ) ;
+	int     dim_sizes[3] = {glbParam->nEventsAVG_L1, glbParam->nCh, glbParam->nBins} ;
+    allocate_memory_matrix( (void*)&data_File_L1    , 3, dim_sizes, "double" ) ;
+    allocate_memory_matrix( (void*)&data_File_L1_std, 3, dim_sizes, "double" ) ;
 }
 	
 CDataLevel_1::~CDataLevel_1()

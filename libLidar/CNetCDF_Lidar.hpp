@@ -23,8 +23,8 @@ class CMolecularData ;
 #define NDIMS_LALINET_L0 3
 #define NVARS_LALINET_L0 30
 #define NDIMS_LALINET_L1 3
-#define NVARS_LALINET_L1 30
-#define NVARS_LALINET_L2 30
+#define NVARS_LALINET_L1 50
+#define NVARS_LALINET_L2 100
 
 #define ERRCODE 20
 #define ERR(e) {printf("NetCDF Error: %s\n", nc_strerror(e)); exit(ERRCODE);}
@@ -56,7 +56,7 @@ class CNetCDF_Lidar
 		void Read_Overlap( int, strcGlobalParameters*, int, double** ) ;
 
 		void Read_GlbParameters( int, strcGlobalParameters* ) ;
-		void Read_L0_data   ( int, strcGlobalParameters*, CDataLevel_2* ) ;
+		void Read_L0_data   ( int, strcGlobalParameters*, double***& ) ;
 		void Read_L1_into_L2   ( int, strcGlobalParameters*, CDataLevel_2* ) ;
 
 		void Save_SCC_NCDF_Format	 		( string, strcGlobalParameters*, double***, long*, string*, long*, string* ) ;
@@ -64,8 +64,8 @@ class CNetCDF_Lidar
 		void Add_Noise_LALINET_NCDF_PDL0	( string*, strcGlobalParameters*, double** ) ;
 		void Add_Overlap_LALINET_NCDF_PDL0	( string*, strcGlobalParameters *glbParam, double **ovlp ) ;
 		void Save_LALINET_NCDF_PDL1  		( char*, strcGlobalParameters*, CDataLevel_1*, double***, int*, int*, CMolecularData* ) ;
-		void Save_LALINET_NCDF_PDL2		 	( char*  , strcGlobalParameters*, CDataLevel_2* ) ;
-		int  save_text_to_netcdf				( const char*, const char* ) ;
+		void Save_LALINET_NCDF_PDL2		 	( char*  , strcGlobalParameters*, CDataLevel_2*, CMolecularData* = nullptr, strcErrorSignalSet* = nullptr ) ;
+		int  save_text_to_netcdf				( const char*, const char*, const char* = "Global_Parameters", const char* = "Global_Parameters_size", const char* = nullptr ) ;
 		void CloseFile( int ) ;
 };
 #endif

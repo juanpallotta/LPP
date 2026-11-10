@@ -38,7 +38,8 @@ void CMolecularData::GetMem_dataMol( strcGlobalParameters *glbParam )
 
 		allocate_memory_matrix( (void*)&(dataMol.alphaMol)	   , 2, dim_sizes, "double" ) ;
 		allocate_memory_matrix( (void*)&(dataMol.betaMol )	   , 2, dim_sizes, "double" ) ;
-		allocate_memory_matrix( (void*)&(dataMol.betaRam )	   , 2, dim_sizes, "double" ) ;
+		allocate_memory_matrix( (void*)&(dataMol.MODr    )	   , 2, dim_sizes, "double" ) ;
+		allocate_memory_matrix( (void*)&(dataMol.TM2r    )	   , 2, dim_sizes, "double" ) ;
 		allocate_memory_matrix( (void*)&(dataMol.betaMol_avg ) , 2, dim_sizes, "double" ) ;
 		allocate_memory_matrix( (void*)&(dataMol.alphaMol_avg ), 2, dim_sizes, "double" ) ;
 		allocate_memory_matrix( (void*)&(dataMol.prMol )	   , 2, dim_sizes, "double" ) ;
@@ -49,7 +50,8 @@ void CMolecularData::GetMem_dataMol( strcGlobalParameters *glbParam )
 		dataMol.tK	 = (double*) new double [glbParam->nBins] ; memset( dataMol.tK , 0, ( sizeof(double) * glbParam->nBins) ) ;
 		dataMol.pPa	 = (double*) new double [glbParam->nBins] ; memset( dataMol.pPa, 0, ( sizeof(double) * glbParam->nBins) ) ;
 
-		dim_sizes[0] = (int)glbParam->nEventsAVG	;
+		// dim_sizes[0] = (int)glbParam->nEventsAVG	; // 
+		dim_sizes[0] = (int)glbParam->nEvents 	;
 		dim_sizes[1] = (int)glbParam->nCh 		;
 		allocate_memory_matrix( (void*)&(dataMol.last_Indx_Mol_Low) , 2, dim_sizes, "int" ) ;
 		allocate_memory_matrix( (void*)&(dataMol.last_Indx_Mol_High), 2, dim_sizes, "int" ) ;
@@ -61,6 +63,10 @@ void CMolecularData::GetMem_dataMol( strcGlobalParameters *glbParam )
 		allocate_memory_matrix( (void*)&(dataMol.last_Range_Bkg_High), 2, dim_sizes, "double" ) ;
 }
 
+/**
+ * @brief Get radiosonde data
+ * Download the radiosonde data from the UWyo website or set the US Standar model based on the variable Path_To_Molecular_File of the setting file
+ */
 void CMolecularData::Get_Radiosonde( strcGlobalParameters *glbParam )
 {
 	// Find the majority day timestamp (00:00:00 UTC of that day)
@@ -137,7 +143,7 @@ void CMolecularData::Get_Radiosonde( strcGlobalParameters *glbParam )
 		printf("Error opening pipe for radiosonde downloader!\n") ;
 	}
 	else
-	{
+	{   // get_UWyoming_snd.py SUSESFULLY RAN
 		char buffer[1024] ;
 		while (fgets(buffer, sizeof(buffer), fp) != NULL)
 		{
@@ -157,7 +163,8 @@ void CMolecularData::Get_Radiosonde( strcGlobalParameters *glbParam )
 		pclose(fp) ;
 	}
 
-	if (resolvedRadFilePath.empty()) {
+	if (resolvedRadFilePath.empty()) 
+	{   // NO RADIOSONDE WAS DOWNLOADED, SET THE US Standar model
 		char default_file[512] ;
 		FILE *f_def_test = fopen("./MolData/US-StdA_DB_m_K_Pa_60km.csv", "r") ;
 		if (f_def_test != NULL) 
@@ -166,7 +173,7 @@ void CMolecularData::Get_Radiosonde( strcGlobalParameters *glbParam )
 			strcpy(default_file, "./MolData/US-StdA_DB_m_K_Pa_60km.csv") ;
 		} else 
 			strcpy(default_file, "./LPP_L1/MolData/US-StdA_DB_m_K_Pa_60km.csv") ;
-		printf("\nWarning: Radiosonde download failed or no file saved. Falling back to default US Standard Atmosphere file: %s\n", default_file) ;
+		printf("\n\033[35mWarning: Radiosonde download failed or no file saved. Falling back to default US Standard Atmosphere file: %s\033[0m\n", default_file) ;
 		resolvedRadFilePath = default_file ;
 	}
 }
@@ -179,9 +186,57 @@ void CMolecularData::Get_Mol_Data_L1( strcGlobalParameters *glbParam )
 	int len = strlen(radFilePath) ;
 	bool isCSV = false ;
 	if (len >= 4)
-	{
-		if (strcmp(&radFilePath[len - 4], ".csv") == 0)
+	{	// IF A CSV FILE WAS CONFIGURED IN THE VARIABLE Path_To_Molecular_File 
+		if (strcmp(&radFilePath[len - 4], ".csv")== 0) // IF THE FILE IS A CSV
+		{
 			isCSV = true ;
+			char radHeaderFile[512] ;
+			FILE *f_test_dir = fopen("./MolData/US-StdA_DB_m_K_Pa_60km.csv", "r") ;
+			if (f_test_dir != NULL) 
+			{
+				fclose(f_test_dir) ;
+				strcpy(radHeaderFile, "./radiosonde_header.txt") ;
+			} 
+			else 
+				strcpy(radHeaderFile, "./LPP_L1/radiosonde_header.txt") ;
+
+			FILE *f_rad_hdr = fopen(radHeaderFile, "w") ;
+			if (f_rad_hdr == NULL)
+				f_rad_hdr = fopen("./radiosonde_header.txt", "w") ;
+			if (f_rad_hdr != NULL)
+			{
+				fprintf(f_rad_hdr, "Radiosonde file %s passed by the user.\nHeader:\n", radFilePath) ;
+				int num_Header_Lines = 0 ; 
+				ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"num_Lines_in_Headers_Molecular_File" , (const char*)"int", (int*)&num_Header_Lines ) ;
+				if (num_Header_Lines > 0)
+				{
+					FILE *f_rad_in = fopen(radFilePath, "r") ;
+					if (f_rad_in != NULL)
+					{
+						char header_line[1024] ;
+						for (int hl = 0; hl < num_Header_Lines; hl++)
+						{
+							if (fgets(header_line, sizeof(header_line), f_rad_in) != NULL)
+							{
+								fputs(header_line, f_rad_hdr) ;
+								int l_len = strlen(header_line) ;
+								if (l_len > 0 && header_line[l_len - 1] != '\n')
+									fputc('\n', f_rad_hdr) ;
+							}
+							else
+								break ;
+						}
+						fclose(f_rad_in) ;
+					}
+					else
+					{
+						printf("\nWarning: Could not open radiosonde file %s to read header.\n", radFilePath) ;
+					}
+				}
+				fclose(f_rad_hdr) ;
+			}
+			resolvedRadFilePath = radFilePath ;
+		}
 	}
 	if (!isCSV)
 		Get_Radiosonde( (strcGlobalParameters*)glbParam ) ;
@@ -241,9 +296,12 @@ void CMolecularData::Read_Radiosonde_File( strcGlobalParameters *glbParam )
 	char 	lineaRad[100], strDump[100] ;
 
 	string radFile ;
-	if ( !resolvedRadFilePath.empty() ) {
+	if ( !resolvedRadFilePath.empty() )
+	{
 		radFile = resolvedRadFilePath ;
-	} else {
+	}
+	else 
+	{
 		char radFilePath[512] = {0} ;
 		ReadAnalysisParameter( (char*)glbParam->FILE_PARAMETERS, (const char*)"Path_To_Molecular_File", (const char*)"string", (char*)radFilePath, sizeof(radFilePath) ) ;
 		radFile.assign(radFilePath) ;
@@ -287,11 +345,17 @@ void CMolecularData::Read_Radiosonde_File( strcGlobalParameters *glbParam )
 		// Skip header lines before reading actual data lines from the molecular file
 		if (l < num_Header_Lines)
 		{
-			fgets(lineaRad, 100, fid) ;
+			if ( !fgets(lineaRad, 100, fid) )
+			{
+				break ;
+			}
 		}
 		else
 		{
-			fgets(lineaRad, 100, fid) ;
+			if ( !fgets(lineaRad, 100, fid) )
+			{
+				break ;
+			}
 			sscanf(lineaRad, "%lf,%lf,%lf,%s", &rad_Data_file[0], &rad_Data_file[1], &rad_Data_file[2], strDump ) ;
 			RadSondeData.zLR[l-num_Header_Lines] = (double)rad_Data_file[indx_range] ;
 			RadSondeData.tLR[l-num_Header_Lines] = (double)rad_Data_file[indx_Temp]  ;
@@ -314,7 +378,7 @@ void CMolecularData::Read_Radiosonde_File( strcGlobalParameters *glbParam )
 // FILL dataMol STRUCTURE FROM dataMol.tK AND dataMol.pPa ALREADY LOADED
 void CMolecularData::Get_Mol_Data_L2( strcGlobalParameters *glbParam, CNetCDF_Lidar *oNCL, int ncid_L1_Data )
 {
-	//! esto es una condicion particular, hacerlo cuando todo el nivel 2 funcione en multilongitud de onda
+	// ! LEER DE /L1_DATA: es una condicion particular, hacerlo cuando todo el nivel 2 funcione en multilongitud de onda
 	// if ( (glbParam->indxWL_PDL1[0] == glbParam->indxWL_PDL2[0]) && (glbParam->iLambda[glbParam->indxWL_PDL1[0]] == glbParam->iLambda[glbParam->indxWL_PDL2[0]]) )
     // {
 	// 	int ncid_L1_MolData, retval ;
@@ -595,16 +659,18 @@ void CMolecularData::Fill_dataMol_L2( strcGlobalParameters *glbParam )
 
 void CMolecularData::Elastic_Rayleigh_Lidar_Signal ( strcGlobalParameters *glbParam, double *r )
 {
-	double *MOD = (double*) new double[ dataMol.nBins ] ;
+	// double *MOD = (double*) new double[ dataMol.nBins ] ;
 
-	cumtrapz( (r[1]-r[0]), (double*)dataMol.alphaMol[glbParam->indxCh_to_process], 0, dataMol.nBins-1, (double*)MOD ) ;
+	cumtrapz( (r[1]-r[0]), (double*)dataMol.alphaMol[glbParam->indxCh_to_process], 0, dataMol.nBins-1, (double*)dataMol.MODr[glbParam->indxCh_to_process] ) ;
+	for( int i=0 ; i <dataMol.nBins ; i++ )
+		dataMol.TM2r[glbParam->indxCh_to_process][i] = exp( -2.0 * dataMol.MODr[glbParam->indxCh_to_process][i] ) ;
 
 	for ( int b=0 ; b < dataMol.nBins  ; b++ )
 	{
-		dataMol.pr2Mol[glbParam->indxCh_to_process][b] = (double)  dataMol.betaMol[glbParam->indxCh_to_process][b] * exp( -2*MOD[b] ) ;
+		dataMol.pr2Mol[glbParam->indxCh_to_process][b] = (double)  dataMol.betaMol[glbParam->indxCh_to_process][b] * dataMol.TM2r[glbParam->indxCh_to_process][b] ;
 		dataMol.prMol [glbParam->indxCh_to_process][b] = (double) (dataMol.pr2Mol [glbParam->indxCh_to_process][b]/(r[b]*r[b]))   	  ;
 	}
-	delete[] MOD ;
+	// delete[] MOD ;
 }
 
 void CMolecularData::Mol_Low_To_High_Res_Spl( strcGlobalParameters *glbParam ) // USED IN lpp1.cpp
@@ -799,6 +865,10 @@ void CMolecularData::Molecular_Profile_Resampled_Zenithal_Lin( strcGlobalParamet
 		((double**)dataMol.alphaMol)[glbParam->indxCh_to_process][i] = LinearInterpolation(glbParam->r, src_a, dataMol.nBins, zq, &idx_a) ;
 		((double**)dataMol.betaMol) [glbParam->indxCh_to_process][i] = LinearInterpolation(glbParam->r, src_b, dataMol.nBins, zq, &idx_b) ;
 	}
+
+	cumtrapz( (glbParam->r[1]-glbParam->r[0]), (double*)dataMol.alphaMol[glbParam->indxCh_to_process], 0, dataMol.nBins-1, (double*)dataMol.MODr[glbParam->indxCh_to_process] ) ;
+	for( int i=0 ; i <dataMol.nBins ; i++ )
+		dataMol.TM2r[glbParam->indxCh_to_process][i] = exp( -2.0 * dataMol.MODr[glbParam->indxCh_to_process][i] ) ;
 
 	delete[] src_n;
 	delete[] src_a;

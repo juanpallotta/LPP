@@ -9,7 +9,6 @@
 #include <stdio.h>
 #include <math.h>
 #include <string>
-#include <vector>
 #include <cstdlib>
 #include <sys/stat.h>
 #include <ctime>
@@ -119,7 +118,7 @@ int main( int argc, char *argv[] )
 // * LICEL FILE READOUT ////////////////////////////////////////////////////////////////////////////////////
     strcLidarDataFile	*dataFile    = (strcLidarDataFile*) new strcLidarDataFile[ glbParam.nEvents ] ;
     GetMem_DataFile( (strcLidarDataFile*)dataFile, (strcGlobalParameters*)&glbParam ) ;
-    string  timeVec_str[glbParam.nEvents] ;
+    string  *timeVec_str = new string[glbParam.nEvents] ;
 
     double  ***dataToSave = (double***) new double**[glbParam.nEvents];
     for ( int e=0 ; e <glbParam.nEvents ; e++ )
@@ -137,7 +136,8 @@ int main( int argc, char *argv[] )
     struct tm   *tmFile_stop  = (struct tm*) new struct tm [1] ;    tmFile_stop->tm_isdst  = 0 ;    tmFile_stop->tm_gmtoff  = round(glbParam.Time_Zone *60*60) ;    
     time_t     *Raw_Data_Start_Time = (time_t*) new time_t [glbParam.nEvents] ;
     time_t     *Raw_Data_Stop_Time  = (time_t*) new time_t [glbParam.nEvents] ;
-    string      Raw_Data_Start_Time_str[glbParam.nEvents], Raw_Data_Stop_Time_str[glbParam.nEvents] ;
+    string     *Raw_Data_Start_Time_str = new string [glbParam.nEvents] ;
+    string     *Raw_Data_Stop_Time_str  = new string [glbParam.nEvents] ;
     char	dumpChar = '\0' ;
 
 // MAIN LOOP ACROSS THE CLUSTER FILES ////////////////////////////////////////////////////////////////////////////
