@@ -141,7 +141,7 @@ int main( int argc, char *argv[] )
     // -------------------------------------------------------------------------------------------------------------------------------------------------------
 
     // SET THE MAXIMUN RANGES FOR THE AVERAGED SIGNALS.
-    for ( int e=0 ; e <glbParam.nEventsAVG_L1 ; e++ )
+    for ( int e=0 ; e <glbParam.nEventsAVG_L2 ; e++ )
     {
         glbParam.evSel = e ;
         for ( int c=0 ; c <glbParam.nCh ; c++ )
@@ -223,7 +223,7 @@ int main( int argc, char *argv[] )
                     printf("\n") ;
                     oDL2->dzr = oMolData->dataMol.dzr ;
 
-                    oDL2->FernaldInversion( (strcGlobalParameters*)&glbParam, (strcMolecularData*)&oMolData->dataMol ) ;
+                    oDL2->Elastic_Optical_Retrieval( (strcGlobalParameters*)&glbParam, (strcMolecularData*)&oMolData->dataMol ) ;
                     // if ( glbParam.indxWL_Raman >=0  ) 
                     // {
                     //     oDL2->Raman_Inversion ( (strcGlobalParameters*)&glbParam, (strcMolecularData*)&oMolData->dataMol ) ;

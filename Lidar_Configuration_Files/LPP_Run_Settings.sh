@@ -15,7 +15,8 @@ L2="yes"
 
 # PATH_IN="/mnt/Disk-1_8TB/Brazil/SPU/2018/20180830/day/data/"
 # PATH_IN="/mnt/Disk-1_8TB/Brazil/SPU/2020/20200619/data/"
-PATH_IN="/mnt/Disk-1_8TB/Brazil/SPU/2020/20200721/data/"
+PATH_IN="/mnt/Disk-1_8TB/Brazil/SPU/2018/20180718/data/"
+# PATH_IN="/mnt/Disk-1_8TB/Brazil/SPU/2020/20200712/data/"
 # PATH_IN="/mnt/Disk-1_8TB/Brazil/SPU/2020/20200531/data/"
 # PATH_IN="/mnt/Disk-1_8TB/Brazil/SPU/2017/2017_09_04_dt/LPP_2017_09_04_dt/"
 

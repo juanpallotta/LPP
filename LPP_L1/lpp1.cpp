@@ -120,7 +120,7 @@ int main( int argc, char *argv[] )
     glbParam.chSel = (int)glbParam.indxWL_PDL1[0] ;
     glbParam.indxCh_to_process = 0 ;
     oMolData->Get_Mol_Data_L1( (strcGlobalParameters*)&glbParam ) ;
-
+// exit(0) ;
     double ***pr_corr = nullptr ;
     {
         int dim_sizes[3] = { glbParam.nEvents, glbParam.nCh, glbParam.nBins } ;

@@ -460,17 +460,16 @@ void CLidar_Operations::Layer_Mask(const double *pr, strcMolecularData *dataMol,
     printf("\nLayer_Mask(): Finding last molecular ranges\n");
     Find_Max_Mol_Range((double *)prS, (strcMolecularData *)dataMol, (strcGlobalParameters *)glbParam, (int)0);
   }
-  // GET THE REFERENCE-STANDARD DEVIATION FOR THE SIGNAL
+
   fitParam.indxInitFit = (int)round((glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] + glbParam->nBins_Ch[glbParam->chSel]) /2);
   fitParam.indxEndFit  = glbParam->nBins_Ch[glbParam->chSel] - 1  ;
   fitParam.nFit = fitParam.indxEndFit - fitParam.indxInitFit + 1 ;
-
   double  rayFit_gap_1 = 0.0 ;
   int     indx = 0 ;
   findIndxMax( (double*)&prS[0], (int)fitParam.indxInitFit, (int)fitParam.indxEndFit, (int*)&indx, (double*)&rayFit_gap_1 ) ;
   double  rayFit_gap_2 = 0.0 ;
   findIndxMin( (double*)&prS[0], (int)fitParam.indxInitFit, (int)fitParam.indxEndFit, (int*)&indx, (double*)&rayFit_gap_2 ) ;
-  double rayFit_gap = rayFit_gap_1 + fabs( (long double) rayFit_gap_2)  ;
+  double rayFit_gap = ( rayFit_gap_1 + fabs( (long double) rayFit_gap_2) ) / 2.0 ;
 
   // SET THE INITIAL FITTING RANGES FOR THE LAYER DETECTION ALGORITHM
   fitParam.indxEndFit  = glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] - deltaNorm;
@@ -1767,13 +1766,13 @@ void CLidar_Operations::Gluing_Procedure_Automatic (
         // Print summary table header
         print_dual([&](FILE *stream) 
         {
-            fprintf(stream, "\n==========================================================================================================================================\n");
-            fprintf(stream, " [AUTOMATIC GLUING RESULT - SUMMARY TABLE - EARLINET SCC Part 1, Sec. 2.3 & Licel Manual Sec. 9.7]\n");
+            fprintf(stream, "\n===================================================================================================================================================\n");
+            fprintf(stream, " [AUTOMATIC GLUING SUMMARY TABLE - EARLINET SCC Part 1, Sec. 2.3 & Licel Manual Sec. 9.7]\n");
             fprintf(stream, " Pair %d: Analog Ch %d (%d nm) & Photon-Counting Ch %d (%d nm)\n",
                     p, ch_AN, glbParam->iLambda[ch_AN], ch_PHO, glbParam->iLambda[ch_PHO]);
-            fprintf(stream, "------------------------------------------------------------------------------------------------------------------------------------------\n");
-            fprintf(stream, " Ev |  1st-Guess [bin, km]    |  Opt-Range [bin, km]    | zg (bin,km)  |       K +/- dK       |Sn*K(zg)| Sf(zg)|Sn*K(0)|SnK(end)| Status\n");
-            fprintf(stream, "----+-------------------------+-------------------------+--------------+----------------------+--------+-------+-------+--------+---------\n");
+            fprintf(stream, "---------------------------------------------------------------------------------------------------------------------------------------------------\n");
+            fprintf(stream, " Ev |    1st-Guess [bin] (m)    |    Opt-Range [bin] (m)    |  zg [bin] (m)  |       K +/- dK       |Sn*K(zg)| Sf(zg)|Sn*K(0)|Sn*K(end)|   Status  \n");
+            fprintf(stream, "----+---------------------------+---------------------------+----------------+----------------------+--------+-------+-------+---------+-----------\n");
         });
 
         for (int e = 0; e < glbParam->nEventsAVG; e++)
@@ -1797,14 +1796,14 @@ void CLidar_Operations::Gluing_Procedure_Automatic (
             if (MHz_Max < glbParam->MAX_TOGGLE_RATE_MHZ)
             {
                 print_dual([&](FILE *stream) {
-                    fprintf(stream, "%3d |           --           |           --           |     --      |          --          |   --   |  --   |  --   |   --   | %-11s\n", e, "Skip:Peak");
+                    fprintf(stream, "%3d |            --             |            --             |       --       |          --          |   --   |  --   |  --   |   --    | %-10s\n", e, "Skip:Peak");
                 });
                 continue;
             }
             if (MHz_Min > glbParam->MIN_TOGGLE_RATE_MHZ)
             {
                 print_dual([&](FILE *stream) {
-                    fprintf(stream, "%3d |           --           |           --           |     --      |          --          |   --   |  --   |  --   |   --   | %-11s\n", e, "Skip:Bkg");
+                    fprintf(stream, "%3d |            --             |            --             |       --       |          --          |   --   |  --   |  --   |   --    | %-10s\n", e, "Skip:Bkg");
                 });
                 continue;
             }
@@ -1819,7 +1818,7 @@ void CLidar_Operations::Gluing_Procedure_Automatic (
             {
                 print_dual([&](FILE *stream) 
                 {
-                    fprintf(stream, "%3d | [%4d,%4d]             |           --           |     --      |          --          |   --   |  --   |  --   |   --   | %-11s\n", e, z0, z1, "Invalid");
+                    fprintf(stream, "%3d | [%4d,%4d]                 |            --             |       --       |          --          |   --   |  --   |  --   |   --    | %-10s\n", e, z0, z1, "Invalid");
                 });
                 continue;
             }
@@ -1839,8 +1838,8 @@ void CLidar_Operations::Gluing_Procedure_Automatic (
             {
                 print_dual([&](FILE *stream) 
                 {
-                    fprintf(stream, "%3d | [%4d,%4d] %5.2f-%5.2f |           --           |     --      |          --          |   --   |  --   |  --   |   --   | %-11s\n",
-                            e, z0, z1, glbParam->r[z0] / 1000.0, glbParam->r[z1] / 1000.0, "Fit Failed");
+                    fprintf(stream, "%3d | [%4d,%4d] (%5.0f-%5.0f) |            --             |       --       |          --          |   --   |  --   |  --   |   --    | %-10s\n",
+                            e, z0, z1, glbParam->r[z0], glbParam->r[z1], "Fit Failed");
                 });
                 continue;
             }
@@ -1881,10 +1880,10 @@ void CLidar_Operations::Gluing_Procedure_Automatic (
             // Step 5: Output summary row to both console and temporary file for NetCDF
             print_dual([&](FILE *stream) 
             {
-                fprintf(stream, "%3d | [%4d,%4d] %5.2f-%5.2f | [%4d,%4d] %5.2f-%5.2f | %4d (%5.2f) |%9.3e +/- %8.2e|%8.2f|%7.2f|%7.2f|%8.2f| %-11s\n",
-                        e, z0, z1, glbParam->r[z0] / 1000.0, glbParam->r[z1] / 1000.0,
-                        out_z0_opt, out_z1_opt, glbParam->r[out_z0_opt] / 1000.0, glbParam->r[out_z1_opt] / 1000.0,
-                        out_zg, glbParam->r[out_zg] / 1000.0,
+                fprintf(stream, "%3d | [%4d,%4d] (%5.0f-%5.0f) | [%4d,%4d] (%5.0f-%5.0f) | [%4d] (%5.0f) |%9.3e +/- %8.2e|%8.2f|%7.2f|%7.2f|%9.2f| %-10s\n",
+                        e, z0, z1, glbParam->r[z0], glbParam->r[z1],
+                        out_z0_opt, out_z1_opt, glbParam->r[out_z0_opt], glbParam->r[out_z1_opt],
+                        out_zg, glbParam->r[out_zg],
                         out_K, out_dK,
                         orig_Sn_zg * out_K, Sf_zg,
                         orig_Sn_start * out_K, orig_Sn_end * out_K, "OK");
@@ -1894,7 +1893,7 @@ void CLidar_Operations::Gluing_Procedure_Automatic (
         // Print summary table footer
         print_dual([&](FILE *stream) 
         {
-            fprintf(stream, "==========================================================================================================================================\n\n");
+            fprintf(stream, "===================================================================================================================================================\n\n");
         });
     }
 
@@ -2228,7 +2227,6 @@ void CLidar_Operations::GetMem_indxMol(strcGlobalParameters *glbParam)
 // }
 
 /*
-//! NO SE USA --> SACAR
 void CLidar_Operations::Remove_Cloud_Mol_Range( double *pr, strcGlobalParameters
 *glbParam, strcMolecularData *dataMol )
 {

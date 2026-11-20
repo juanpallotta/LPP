@@ -39,6 +39,12 @@ CDataLevel_2::CDataLevel_2( strcGlobalParameters *glbParam )
 	indxRef_Fernald_Stop  = (int*) new int [ glbParam->nEventsAVG ] ;
 	ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, "R_ref", "double" , (double*)&R_ref ) ;
 	ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, "avg_Points_Fernald", "int", (int*)glbParam->avg_Points_Fernald ) ;
+	ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, (const char*)"INVERSION_METHOD", (const char*)"string", inversion_method, sizeof(inversion_method) ) ;
+	if ( (strcmp(inversion_method, "NOT_FOUND") ==0) )
+	{
+		printf("\nSince variable \"INVERSION_METHOD\" is not set in the configuration file %s, it will be set to \"DIGIROLAMO\" as default value. \n", glbParam->FILE_PARAMETERS) ;
+		strcpy( inversion_method, "DIGIROLAMO") ;
+	}
 
 	// 	AERONET VARIABLES
 	aeronet_file = (char*) new char [ 400 ] ;
@@ -59,19 +65,8 @@ CDataLevel_2::~CDataLevel_2()
 
 }
 
-void CDataLevel_2::FernaldInversion_PreProcessing( double *pr2_, strcGlobalParameters *glbParam, strcMolecularData *dataMol )
+void CDataLevel_2::Solve_Reference_Height( double *pr2_i, strcGlobalParameters *glbParam, strcMolecularData *dataMol ) 
 {
-	LRM = (double) dataMol->LR_mol ;
-
-	for (int i =1; i <glbParam->nBins; i++)
-	{
-		dataMol->alphaMol_avg[glbParam->indxCh_to_process][i] = (double) dataMol->alphaMol[glbParam->indxCh_to_process][i] ;
-		dataMol->betaMol_avg [glbParam->indxCh_to_process][i] = (double) dataMol->betaMol [glbParam->indxCh_to_process][i] ;
-		dataMol->pr2Mol_avg  [glbParam->indxCh_to_process][i] = (double) dataMol->pr2Mol  [glbParam->indxCh_to_process][i] ;
-		dataMol->prMol_avg   [glbParam->indxCh_to_process][i] = (double) dataMol->prMol   [glbParam->indxCh_to_process][i] ;
-		glbParam->r_avg		 							  [i] = (double) glbParam->r	  				  			   [i] ;
-	}
-	// FIXED REFERENCE HEIGHTS SET IN THE CONFIGURATION FILE
 	if ( (heightRef_Inversion_Start_ASL >0) && (heightRef_Inversion_Stop_ASL >0) && (heightRef_Inversion_Stop_ASL >= heightRef_Inversion_Start_ASL) )
 	{
 		indxRef_Fernald_Start[glbParam->evSel] = (int)round( ( heightRef_Inversion_Start_ASL - glbParam->siteASL)/fabs(dataMol->dzr) ) ;
@@ -81,7 +76,7 @@ void CDataLevel_2::FernaldInversion_PreProcessing( double *pr2_, strcGlobalParam
 	}
 	else
 	{
-		oLOp->Find_Ref_Range( (double*)pr2_, (strcGlobalParameters*)glbParam, (strcMolecularData*)dataMol, (int*)&indxRef_Fernald_Start[glbParam->evSel], (int*)&indxRef_Fernald_Stop[glbParam->evSel] ) ;
+		oLOp->Find_Ref_Range( (double*)pr2_i, (strcGlobalParameters*)glbParam, (strcMolecularData*)dataMol, (int*)&indxRef_Fernald_Start[glbParam->evSel], (int*)&indxRef_Fernald_Stop[glbParam->evSel] ) ;
 		heightRef_Inversion_Start_ASL = (double) ( glbParam->siteASL + glbParam->dzr * indxRef_Fernald_Start[glbParam->evSel] ) ;
 		heightRef_Inversion_Stop_ASL  = (double) ( glbParam->siteASL + glbParam->dzr * indxRef_Fernald_Stop [glbParam->evSel] ) ;
 	}
@@ -89,6 +84,22 @@ void CDataLevel_2::FernaldInversion_PreProcessing( double *pr2_, strcGlobalParam
 	heightRef_Inversion_ASL = (double) ( glbParam->siteASL + glbParam->dzr * indxRef_Fernald[glbParam->evSel] ) ;
 	// printf("\n\nheightRef_Inversion_Start_ASL: %lf m - heightRef_Inversion_Stop_ASL: %lf", heightRef_Inversion_Start_ASL, heightRef_Inversion_Stop_ASL ) ;
 	// printf("\nindxRef_Fernald_Start: %d - indxRef_Fernald_Stop: %d \n\n", indxRef_Fernald_Start[glbParam->evSel], indxRef_Fernald_Stop[glbParam->evSel] ) ;
+}
+
+void CDataLevel_2::Elastic_Optical_Retrieval_PreProcessing( double *pr2_, strcGlobalParameters *glbParam, strcMolecularData *dataMol )
+{
+	LRM = (double) dataMol->LR_mol ;	
+
+	Solve_Reference_Height( (double*)pr2_, (strcGlobalParameters*)glbParam, (strcMolecularData*)dataMol) ;
+
+	for (int i =1; i <glbParam->nBins; i++)
+	{
+		dataMol->alphaMol_avg[glbParam->indxCh_to_process][i] = (double) dataMol->alphaMol[glbParam->indxCh_to_process][i] ;
+		dataMol->betaMol_avg [glbParam->indxCh_to_process][i] = (double) dataMol->betaMol [glbParam->indxCh_to_process][i] ;
+		dataMol->pr2Mol_avg  [glbParam->indxCh_to_process][i] = (double) dataMol->pr2Mol  [glbParam->indxCh_to_process][i] ;
+		dataMol->prMol_avg   [glbParam->indxCh_to_process][i] = (double) dataMol->prMol   [glbParam->indxCh_to_process][i] ;
+		glbParam->r_avg		 							  [i] = (double) glbParam->r	  				  			   [i] ;
+	}
 
 	if ( strcmp( reference_method.c_str(), "MEAN" ) ==0 )
 	{
@@ -135,27 +146,54 @@ void CDataLevel_2::FernaldInversion_PreProcessing( double *pr2_, strcGlobalParam
 			// } while ( (pr2_Ref <=0) && (fitParam.nFit >10) ) ;
 		}
 	}
-	pr2_[indxRef_Fernald[glbParam->evSel]] = pr2_Ref ;
+	pr2_[indxRef_Fernald[glbParam->evSel]] = pr2_Ref ; // FORCE THE SIGNAL TO BE THE REFERENCE VALUE FROM THE MEAN/FIT PROCEDURE.
 }
 
-// USED IN REGULAR FERNALD INVERSION
-void CDataLevel_2::FernaldInversion( strcGlobalParameters *glbParam, strcMolecularData *dataMol )
+void CDataLevel_2::Elastic_Optical_Retrieval( strcGlobalParameters *glbParam, strcMolecularData *dataMol )
 {
-	FernaldInversion_PreProcessing ( (double*)pr2[glbParam->evSel][glbParam->chSel], (strcGlobalParameters*)glbParam, (strcMolecularData*)dataMol ) ;
+	Elastic_Optical_Retrieval_PreProcessing ( (double*)pr2[glbParam->evSel][glbParam->chSel], (strcGlobalParameters*)glbParam, (strcMolecularData*)dataMol ) ;	
 
-	printf("\n FernaldInversion()--> \nMax. Range= %lf ---- Ref. ranges: %lf - %lf m - Inversion range value: %f m \t Pr2(%d)= %2.3e\n", 
-				glbParam->rEndSig_ev_ch[glbParam->evSel][glbParam->chSel], glbParam->dr*indxRef_Fernald_Start[glbParam->evSel], 
-				glbParam->dr*indxRef_Fernald_Stop[glbParam->evSel], indxRef_Fernald[glbParam->evSel] *glbParam->dr, 
-				indxRef_Fernald[glbParam->evSel], pr2_Ref ) ;
+	if ( strncmp(inversion_method, "FERNALD", 7) == 0 )
+	{
+		printf("\n Fernald Inversion --> \nMax. Range= %lf ---- Ref. ranges: %lf - %lf m - Inversion range value: %f m \t Pr2(%d)= %2.3e\n", 
+					glbParam->rEndSig_ev_ch[glbParam->evSel][glbParam->chSel], glbParam->dr*indxRef_Fernald_Start[glbParam->evSel], 
+					glbParam->dr*indxRef_Fernald_Stop[glbParam->evSel], indxRef_Fernald[glbParam->evSel] *glbParam->dr, 
+					indxRef_Fernald[glbParam->evSel], pr2_Ref ) ;
+	}
+	else if ( strncmp((const char*)inversion_method, (const char*)"DIGIROLAMO", (size_t)10) == 0 )
+	{
+		printf("\n DiGirolamo Inversion() --> \nMax. Range= %lf ---- Ref. ranges: %lf - %lf m - Inversion range value: %f m \t Pr2(%d)= %2.3e\n", 
+					glbParam->rEndSig_ev_ch[glbParam->evSel][glbParam->chSel], glbParam->dr*indxRef_Fernald_Start[glbParam->evSel], 
+					glbParam->dr*indxRef_Fernald_Stop[glbParam->evSel], indxRef_Fernald[glbParam->evSel] *glbParam->dr, 
+					indxRef_Fernald[glbParam->evSel], pr2_Ref ) ;
+	}
 
-// ********************** FERNALD INVERSION **********************
+// ********************** OPTICAL RETRIEVAL **********************
 	// for ( int lrLoop=0 ; lrLoop <LR_loop_Max ; lrLoop++ ) // LR_loop_Max = 1 en soft_coded_values.conf
 	// {
 	char fill_method[50] ;
 	ReadAnalysisParameter( (char*)glbParam->FILE_SOFT_CODED_VALUES, (const char*)"FILL_ALPHA_LOWER_RANGES_METHOD", (const char*)"string", (char*)fill_method, 50 ) ;
 	for ( int l=0 ; l <nLRs ; l++ ) // LOOP ACROSS LRs
 	{
-		FernaldInversion_Core( (double*)pr2[glbParam->evSel][glbParam->chSel], (strcGlobalParameters*)glbParam, (int)l, (strcMolecularData*)dataMol, (int)glbParam->indxInitSig, (int)glbParam->nBins_Ch[glbParam->chSel]-1 ) ;
+		if ( strncmp(inversion_method, "FERNALD", 7) == 0 )
+		{
+			FernaldInversion_Core( (double*)pr2[glbParam->evSel][glbParam->chSel], (strcGlobalParameters*)glbParam, (strcMolecularData*)dataMol, (double)LR[l],
+								   (double*)alpha_Aer[glbParam->indxCh_to_process][glbParam->evSel][l], (double*)beta_Aer[glbParam->indxCh_to_process][glbParam->evSel][l] ) ;
+		}
+		else if ( strncmp((const char*)inversion_method, (const char*)"DIGIROLAMO", (size_t)10) == 0 )
+		{
+			DiGirolamoInversion_Core( (double*)pr2[glbParam->evSel][glbParam->chSel], (const strcGlobalParameters*)glbParam, (const strcMolecularData*)dataMol, (double)LR[l],
+									  (double*)alpha_Aer[glbParam->indxCh_to_process][glbParam->evSel][l], (double*)beta_Aer[glbParam->indxCh_to_process][glbParam->evSel][l] ) ;
+		}
+
+		double ki = 0.0 ;
+		cumtrapz( (glbParam->r[1]-glbParam->r[0]), (double*)alpha_Aer[glbParam->indxCh_to_process][glbParam->evSel][l], (int)glbParam->indxInitSig, (int)indxRef_Fernald[glbParam->evSel], (double*)aod_r ) ;
+		for( int i=glbParam->indxInitSig ; i <= indxRef_Fernald[glbParam->evSel] ; i++ )
+			tp2_r[i] = exp( -2.0 * aod_r[i] ) ;
+
+		for ( int i=glbParam->indxInitSig ; i <= indxRef_Fernald[glbParam->evSel] ; i++ )
+			ki = ki + pr2[glbParam->evSel][glbParam->chSel][i] / ( betaT[i] * dataMol->TM2r[glbParam->indxCh_to_process][i] * tp2_r[i]  ) ;
+		Ki_Fernald[glbParam->indxCh_to_process][glbParam->evSel][l] = ki / (indxRef_Fernald[glbParam->evSel] - glbParam->indxInitSig +1) ;
 
 		if ( (strcmp( aeronet_file, "NOT_FOUND") !=0) && (AOD_Lidar_Time[glbParam->indxCh_to_process][glbParam->evSel] >=0) && (strcmp(fill_method, "SLOPE")==0) )
 		{	// IF THERE IS AERONET DATA TO COMPARE, COMPLETE THE LOWER PART OF THE PROFILES BASED THE CUMULATIVE INTEGRAL OF ALPHA.
@@ -229,7 +267,10 @@ void CDataLevel_2::FernaldInversion( strcGlobalParameters *glbParam, strcMolecul
 		printf("\nThere is NO AERONET data for comparison. ") ;
 		
 		if ( is_LR_set == false ) // LR[0] = 50 ALREADY LOADED
-			printf("Since there are no LRs defined in the configuration file, LR=50 sr will be used as default.\n") ;	
+		{
+			printf("Since there are no LRs defined in the configuration file, LR=50 sr will be used as default.\n") ;
+			LR_inv [glbParam->indxCh_to_process][glbParam->evSel] = (double)LR[0] ;
+		}
 		else
 		{
 			printf("\nError analysis performed using the first lidar ratio defined in the setting file (LR = %2.1lf sr).\n", LR[0]) ;	
@@ -393,7 +434,7 @@ void CDataLevel_2::Raman_Inversion( strcGlobalParameters *glbParam, strcMolecula
 
 }
 
-void CDataLevel_2::FernaldInversion_Core( double *pr2_, strcGlobalParameters *glbParam, int l, strcMolecularData *dataMol, int indxStart, int indxStop )
+void CDataLevel_2::FernaldInversion_Core( double *pr2_, strcGlobalParameters *glbParam, strcMolecularData *dataMol, double LR_, double *alpha_Aer_, double *beta_Aer_ )
 {
 	memset( (double*)phi		  , 0, sizeof(double)*glbParam->nBins ) ;
 	memset( (double*)p  		  , 0, sizeof(double)*glbParam->nBins ) ;
@@ -401,55 +442,371 @@ void CDataLevel_2::FernaldInversion_Core( double *pr2_, strcGlobalParameters *gl
 	memset( (double*)ipN		  , 0, sizeof(double)*glbParam->nBins ) ;
 	memset( (double*)betaT		  , 0, sizeof(double)*glbParam->nBins ) ;
 	memset( (double*)intAlphaMol_Ref_r, 0, sizeof(double)*glbParam->nBins ) ;
-	memset( (double*)alpha_Aer[glbParam->indxCh_to_process][glbParam->evSel][l], 0, sizeof(double)*glbParam->nBins ) ;
-	memset( (double*)beta_Aer [glbParam->indxCh_to_process][glbParam->evSel][l], 0, sizeof(double)*glbParam->nBins ) ;
+	memset( (double*)alpha_Aer_	, 0, sizeof(double)*glbParam->nBins ) ;
+	memset( (double*)beta_Aer_	, 0, sizeof(double)*glbParam->nBins ) ;
 	memset( (double*)aod_r, 0, sizeof(double)*glbParam->nBins ) ;
 	memset( (double*)tp2_r, 0, sizeof(double)*glbParam->nBins ) ;
 
-	ka  = 1/fabs(LR[l]) ;
+	int 	indxInitSig = glbParam->indxInitSig 	;
+	int 	indxStop    = glbParam->nBins -1		;
+
+	ka  = 1/fabs(LR_) ;
 	KM_ = 1/dataMol->LR_mol ;
 
 	// INTEGRALS ARE THRU SLANT PATH -> dr
-	// cumtrapz_norm( (double)glbParam->dr, (double*)dataMol->alphaMol_avg[glbParam->chSel], (int)indxStart, (int)indxRef_Fernald[glbParam->evSel], (int)indxStop, (double*)intAlphaMol_Ref_r ) ;
-	cumtrapz_norm( (double)glbParam->dr, (double*)dataMol->alphaMol_avg[glbParam->indxCh_to_process], (int)indxStart, (int)indxRef_Fernald[glbParam->evSel], (int)indxStop, (double*)intAlphaMol_Ref_r ) ;
+	cumtrapz_norm( (double)glbParam->dr, (double*)dataMol->alphaMol_avg[glbParam->indxCh_to_process], (int)indxInitSig, (int)indxRef_Fernald[glbParam->evSel], (int)indxStop, (double*)intAlphaMol_Ref_r ) ;
 
-	for( int i=indxStart ; i <=indxStop ; i++  )
+	for( int i=indxInitSig ; i <=indxStop ; i++  )
 	{
-		// pr2n[i] = pr2[glbParam->evSel][glbParam->chSel][i] /pr2_Ref ;
 		pr2n[i] = pr2_[i] /pr2_Ref ;
 		phi[i]	= 2*((KM_-ka)/ka) * intAlphaMol_Ref_r[i]  ;
 		p[i]   	= pr2n[i] * exp(-phi[i]) ;
 	}
-	cumtrapz_norm( (double)glbParam->dr, (double*)p, (int)indxStart, (int)indxRef_Fernald[glbParam->evSel], (int)indxStop, (double*)ipN ) ;
-	for ( int i=indxStart ; i <=indxStop ; i++ )
+	cumtrapz_norm( (double)glbParam->dr, (double*)p, (int)indxInitSig, (int)indxRef_Fernald[glbParam->evSel], (int)indxStop, (double*)ipN ) ;
+	for ( int i=indxInitSig ; i <=indxStop ; i++ )
 	{
 		betaT[i] = p[i] / ( (1/(R_ref * dataMol->betaMol_avg[glbParam->indxCh_to_process][indxRef_Fernald[glbParam->evSel]])) - (2/ka) * ipN[i] ) ;
 		if ( fpclassify(betaT[i]) == FP_NAN )
 			betaT[i] = (double)DBL_MAX ;
 	}
 
-	for ( int i=indxStart ; i <=indxStop ; i++ )
+	for ( int i=indxInitSig ; i <=indxStop ; i++ )
 	{
-		beta_Aer  [glbParam->indxCh_to_process][glbParam->evSel][l][i] = betaT[i] - dataMol->betaMol_avg[glbParam->indxCh_to_process][i] ; // phi[i] ; //  betaMol_Fit[i] ; // p[i] ; // ipN[i] ; // 
-		alpha_Aer [glbParam->indxCh_to_process][glbParam->evSel][l][i] = beta_Aer[glbParam->indxCh_to_process][glbParam->evSel][l][i] *LR[l] ; // p[i] ; // 
+		beta_Aer_  [i] = betaT[i] - dataMol->betaMol_avg[glbParam->indxCh_to_process][i] ;
+		alpha_Aer_ [i] = beta_Aer_[i] *LR_ ;
 	}
-	
-	double ki = 0.0 ;
-	cumtrapz( (glbParam->r[1]-glbParam->r[0]), (double*)alpha_Aer[glbParam->indxCh_to_process][glbParam->evSel][l], (int)indxStart, (int)indxRef_Fernald[glbParam->evSel], (double*)aod_r ) ;
-	for( int i=indxStart ; i <= indxRef_Fernald[glbParam->evSel] ; i++ )
-		tp2_r[i] = exp( -2.0 * aod_r[i] ) ;
-
-	for ( int i=indxStart ; i <= indxRef_Fernald[glbParam->evSel] ; i++ )
-		ki = ki + pr2_[i] / ( betaT[i] * dataMol->TM2r[glbParam->indxCh_to_process][i] * tp2_r[i]  ) ;
-	Ki_Fernald[glbParam->indxCh_to_process][glbParam->evSel][l] = ki / (indxRef_Fernald[glbParam->evSel] - indxStart +1) ;
-
-	for (int i =0 ; i <= indxStart; i++)
+	for (int i =0 ; i <= indxInitSig; i++)
 	{ // ? CONFIGURATION BY DEFAULT: FILLING THE LOWER RANGES WITH THE FIRST VALUE OF THE INVERTED PROFILE (i.e., AT indxStart) AS A CONSTANT VALUE
-		alpha_Aer[glbParam->indxCh_to_process][glbParam->evSel][l][i] = alpha_Aer[glbParam->indxCh_to_process][glbParam->evSel][l][indxStart+1] ;
-		beta_Aer [glbParam->indxCh_to_process][glbParam->evSel][l][i] = beta_Aer [glbParam->indxCh_to_process][glbParam->evSel][l][indxStart+1] ;
+		alpha_Aer_[i] = alpha_Aer_[indxInitSig+1] ;
+		beta_Aer_ [i] = beta_Aer_ [indxInitSig+1] ;
 	}
 	// printf( "\nalpha_Aer[glbParam->evSel][l][indxRef_Fernald[glbParam->evSel]]= %e\nalpha_Aer[glbParam->evSel][l][indxRef_Fernald[glbParam->evSel]-1]= %e\nalpha_Aer[glbParam->evSel][l][indxRef_Fernald[glbParam->evSel]+1]= %e",
 	// 		   alpha_Aer[glbParam->evSel][l][indxRef_Fernald[glbParam->evSel]],     alpha_Aer[glbParam->evSel][l][indxRef_Fernald[glbParam->evSel]-1],     alpha_Aer[glbParam->evSel][l][indxRef_Fernald[glbParam->evSel]+1] ) ;
+}
+
+/*
+ * Optimized C implementation of diGirolamo_inversion_norm.m (without plotting).
+ *
+ * Optimizations applied:
+ * 1. Memory reduction (75% less heap memory): Eliminated betaPar_prev, aod_back_r,
+ *    and Tp2_back_ite_r arrays by maintaining a scalar running backward integral
+ *    (aod_acc) and computing RMSE norms on-the-fly in registers. Only a single
+ *    nBins buffer (B) is allocated.
+ * 2. Loop fusion: Fused the backward cumulative trapezoidal integration,
+ *    transmittance exponential, beta/alpha updates, and convergence norm
+ *    accumulation into single backward sweeps per sub-step (reducing memory
+ *    passes per iteration from 7 to 2).
+ * 3. Algebraic simplification:
+ *    - Pre-factored scale_B = (betaMol[indx_Ref] * TM2r[indx_Ref]) / pr2[indx_Ref]
+ *      to save one division per bin during initialization.
+ *    - Factored LR out of the inner integration loop by accumulating betaPar
+ *      directly and scaling by (-LR) inside exp(), eliminating nBins multiplications
+ *      per half-step and deferring alphaPar_ite computation until convergence.
+ *    - Replaced sqrt(sum_sq_diff / nValid) / sqrt(sum_sq_prev / nValid) <= tol
+ *      with sum_sq_diff <= tol_sq * sum_sq_prev, avoiding divisions and square roots.
+ *
+ * Note: indx_Ref and glbParam->indxInitSig are assumed to be 0-based in C
+ * (pass index - 1 if converting directly from 1-based Octave indices).
+ */
+static inline double safe_exp_bounded(double x)
+{
+    if (!std::isfinite(x)) return 1.0;
+    if (x > 20.0) x = 20.0;
+    else if (x < -20.0) x = -20.0;
+    return exp(x);
+}
+
+void CDataLevel_2::DiGirolamoInversion_Core_v0( const double* __restrict__ pr2_ , const strcGlobalParameters* __restrict__ glbParam, const strcMolecularData* __restrict__ dataMol, double LR_, double *alphaPar_ite, double *betaPar_ite )
+{
+	memset( (double*)alphaPar_ite, 0, sizeof(double)*glbParam->nBins ) ;
+	memset( (double*)betaPar_ite , 0, sizeof(double)*glbParam->nBins ) ;
+
+    const int nBins = glbParam->nBins;
+    const int indx_Ref = indxRef_Fernald[glbParam->evSel];
+    if (nBins <= 0 || indx_Ref < 0 || indx_Ref >= nBins) 
+	{
+        return;
+    }
+
+    int indxInitSig = glbParam->indxInitSig;
+    if (indxInitSig < 0) 
+	{
+        indxInitSig = 0;
+    } else if (indxInitSig >= nBins) 
+	{
+        indxInitSig = nBins - 1;
+    }
+
+    double * __restrict__ B = (double *)malloc((size_t)nBins * sizeof(double));
+    if (!B) 
+	{
+        return;
+    }
+
+    const double * __restrict__ r            = glbParam->r;
+    const double * __restrict__ TM2r         = dataMol->TM2r[glbParam->indxCh_to_process];
+    const double * __restrict__ betaMol      = dataMol->betaMol[glbParam->indxCh_to_process];
+
+    if (pr2_Ref <= 0.0 || !std::isfinite(pr2_Ref) || TM2r[indx_Ref] == 0.0)
+    {
+        free(B);
+        return;
+    }
+
+    const double scale_B = (betaMol[indx_Ref] * TM2r[indx_Ref]) / pr2_Ref ;
+    const int max_ite    = 100;
+    const double tol     = 0.005;
+    const double tol_sq  = tol * tol;
+
+    for (int j = 0; j < nBins; j++)
+    {
+        B[j] = (TM2r[j] != 0.0) ? (pr2_[j] * scale_B / TM2r[j]) : 0.0;
+    }
+
+    /* 1) Backward sweep anchored at indx_Ref (inv_Tp2[indx_Ref] = 1.0) down to 0 */
+    double b_next = B[indx_Ref] - betaMol[indx_Ref];
+    betaPar_ite[indx_Ref]  = b_next;
+    alphaPar_ite[indx_Ref] = 1.0;
+
+    double two_beta_int = 0.0;
+    for (int j = indx_Ref - 1; j >= 0; j--) 
+	{
+        double b_curr = B[j] - betaMol[j];
+        betaPar_ite[j] = b_curr;
+
+        double dr_flip = r[j] - r[j + 1];
+        two_beta_int += dr_flip * (b_curr + b_next);
+        b_next = b_curr;
+        alphaPar_ite[j] = safe_exp_bounded(LR_ * two_beta_int);
+    }
+
+    /* Iterative refinement on [0 .. indx_Ref] */
+    for (int i = 1; i <= max_ite; i++) 
+	{
+        double b_old_ref  = betaPar_ite[indx_Ref];
+        double b_mid_next = B[indx_Ref] - betaMol[indx_Ref]; /* inv_Tp2[indx_Ref] == 1.0 */
+        double b_new_next = b_mid_next;
+
+        betaPar_ite[indx_Ref]  = b_new_next;
+        alphaPar_ite[indx_Ref] = 1.0;
+
+        double two_beta_mid_int = 0.0;
+        double two_beta_new_int = 0.0;
+
+        double sum_sq_diff = 0.0;
+        double sum_sq_prev = 0.0;
+        if (indx_Ref >= indxInitSig) 
+		{
+            double diff = b_new_next - b_old_ref;
+            sum_sq_diff += diff * diff;
+            sum_sq_prev += b_old_ref * b_old_ref;
+        }
+
+        for (int j = indx_Ref - 1; j >= 0; j--) 
+		{
+            double b_old   = betaPar_ite[j];
+            double inv_Tp2 = alphaPar_ite[j];
+            double b_j     = B[j];
+            double b_mol   = betaMol[j];
+
+            /* First half-step at bin j */
+            double b_mid = b_j * inv_Tp2 - b_mol;
+
+            double dr_flip = r[j] - r[j + 1];
+            two_beta_mid_int += dr_flip * (b_mid + b_mid_next);
+            b_mid_next = b_mid;
+
+            /* Second half-step at bin j */
+            double inv_Tp2_mid = safe_exp_bounded(LR_ * two_beta_mid_int);
+            double b_new = b_j * inv_Tp2_mid - b_mol;
+            betaPar_ite[j] = b_new;
+
+            /* Precompute inv_Tp2 at bin j for the next iteration (i + 1) */
+            two_beta_new_int += dr_flip * (b_new + b_new_next);
+            b_new_next = b_new;
+            alphaPar_ite[j] = safe_exp_bounded(LR_ * two_beta_new_int);
+
+            if (j >= indxInitSig) 
+			{
+                double diff = b_new - b_old;
+                sum_sq_diff += diff * diff;
+                sum_sq_prev += b_old * b_old;
+            }
+        }
+
+        if (sum_sq_prev > 0.0 && sum_sq_diff <= tol_sq * sum_sq_prev) 
+		{
+            break;
+        }
+    }
+
+    /* 2) Forward sweep anchored at indx_Ref up to nBins - 1 */
+    if (indx_Ref < nBins - 1)
+    {
+        double b_prev_fwd = B[indx_Ref] - betaMol[indx_Ref];
+        double two_beta_fwd = 0.0;
+        for (int j = indx_Ref + 1; j < nBins; j++)
+        {
+            double b_curr = B[j] - betaMol[j];
+            betaPar_ite[j] = b_curr;
+
+            double dr_fwd = r[j] - r[j - 1];
+            two_beta_fwd += dr_fwd * (b_curr + b_prev_fwd);
+            b_prev_fwd = b_curr;
+            alphaPar_ite[j] = safe_exp_bounded(LR_ * two_beta_fwd);
+        }
+
+        for (int i = 1; i <= max_ite; i++)
+        {
+            double b_mid_prev = B[indx_Ref] - betaMol[indx_Ref];
+            double b_new_prev = b_mid_prev;
+            double two_beta_mid_fwd = 0.0;
+            double two_beta_new_fwd = 0.0;
+            double sum_sq_diff = 0.0;
+            double sum_sq_prev = 0.0;
+
+            for (int j = indx_Ref + 1; j < nBins; j++)
+            {
+                double b_old   = betaPar_ite[j];
+                double inv_Tp2 = alphaPar_ite[j];
+                double b_j     = B[j];
+                double b_mol   = betaMol[j];
+
+                double b_mid = b_j * inv_Tp2 - b_mol;
+                double dr_fwd = r[j] - r[j - 1];
+                two_beta_mid_fwd += dr_fwd * (b_mid + b_mid_prev);
+                b_mid_prev = b_mid;
+
+                double inv_Tp2_mid = safe_exp_bounded(LR_ * two_beta_mid_fwd);
+                double b_new = b_j * inv_Tp2_mid - b_mol;
+                betaPar_ite[j] = b_new;
+
+                two_beta_new_fwd += dr_fwd * (b_new + b_new_prev);
+                b_new_prev = b_new;
+                alphaPar_ite[j] = safe_exp_bounded(LR_ * two_beta_new_fwd);
+
+                double diff = b_new - b_old;
+                sum_sq_diff += diff * diff;
+                sum_sq_prev += b_old * b_old;
+            }
+
+            if (sum_sq_prev > 0.0 && sum_sq_diff <= tol_sq * sum_sq_prev)
+            {
+                break;
+            }
+        }
+    }
+
+    free(B);
+
+	for (int i=indxInitSig ; i< nBins ; i++)
+	{
+		alphaPar_ite[i] = betaPar_ite[i] * LR_ ;
+		betaT[i]        = betaPar_ite[i] + betaMol[i] ;
+	}
+	for (int i =0 ; i <indxInitSig ; i++)
+	{ // ? CONFIGURATION BY DEFAULT: FILLING THE LOWER RANGES WITH THE FIRST VALUE OF THE INVERTED PROFILE (i.e., AT indxStart) AS A CONSTANT VALUE
+		betaPar_ite [i] = betaPar_ite [indxInitSig] ;
+		alphaPar_ite[i] = alphaPar_ite[indxInitSig] ;
+		betaT       [i] = betaPar_ite[i] + betaMol[i] ;
+	}
+}
+
+void CDataLevel_2::DiGirolamoInversion_Core( const double* __restrict__ pr2_ , const strcGlobalParameters* __restrict__ glbParam, const strcMolecularData* __restrict__ dataMol, double LR_, double *alphaPar_ite, double *betaPar_ite )
+{
+	memset( (double*)alphaPar_ite, 0, sizeof(double)*glbParam->nBins ) ;
+	memset( (double*)betaPar_ite , 0, sizeof(double)*glbParam->nBins ) ;
+
+    const int nBins = glbParam->nBins;
+    const int indx_Ref = indxRef_Fernald[glbParam->evSel];
+    if (nBins <= 0 || indx_Ref < 0 || indx_Ref >= nBins)
+        return;
+
+    int indxInitSig = glbParam->indxInitSig;
+    if (indxInitSig < 0)
+        indxInitSig = 0;
+    else if (indxInitSig >= nBins)
+        indxInitSig = nBins - 1;
+
+    const double * __restrict__ TM2r    = dataMol->TM2r[glbParam->indxCh_to_process];
+    const double * __restrict__ betaMol = dataMol->betaMol[glbParam->indxCh_to_process];
+
+    if (pr2_Ref <= 0.0 || !std::isfinite(pr2_Ref) || TM2r[indx_Ref] == 0.0)
+        return;
+
+    double *B        = (double *)malloc((size_t)nBins * sizeof(double));
+    double *beta_mid = (double *)malloc((size_t)nBins * sizeof(double));
+    double *int_beta = (double *)malloc((size_t)nBins * sizeof(double));
+    if (!B || !beta_mid || !int_beta)
+    {
+        free(B);
+        free(beta_mid);
+        free(int_beta);
+        return;
+    }
+
+    const double scale_B = (betaMol[indx_Ref] * TM2r[indx_Ref]) / pr2_Ref;
+    const int max_ite    = 100;
+    const double tol     = 0.005;
+    const double tol_sq  = tol * tol;
+
+    for (int j = 0; j < nBins; j++)
+    {
+        B[j] = (TM2r[j] != 0.0) ? (pr2_[j] * scale_B / TM2r[j]) : 0.0;
+        betaPar_ite[j] = B[j] - betaMol[j];
+    }
+
+    cumtrapz_norm(glbParam->dr, betaPar_ite, 0, indx_Ref, nBins - 1, int_beta);
+
+    for (int i = 1; i <= max_ite; i++)
+    {
+        for (int j = 0; j < nBins; j++)
+        {
+            double inv_Tp2 = safe_exp_bounded(2.0 * LR_ * int_beta[j]);
+            beta_mid[j] = B[j] * inv_Tp2 - betaMol[j];
+        }
+
+        cumtrapz_norm(glbParam->dr, beta_mid, 0, indx_Ref, nBins - 1, int_beta);
+
+        double sum_sq_diff = 0.0;
+        double sum_sq_prev = 0.0;
+        for (int j = 0; j < nBins; j++)
+        {
+            double b_old       = betaPar_ite[j];
+            double inv_Tp2_mid = safe_exp_bounded(2.0 * LR_ * int_beta[j]);
+            double b_new       = B[j] * inv_Tp2_mid - betaMol[j];
+            betaPar_ite[j]     = b_new;
+
+            if (j >= indxInitSig && j <= indx_Ref)
+            {
+                double diff = b_new - b_old;
+                sum_sq_diff += diff * diff;
+                sum_sq_prev += b_old * b_old;
+            }
+        }
+
+        if (sum_sq_prev > 0.0 && sum_sq_diff <= tol_sq * sum_sq_prev)
+            break;
+
+        if (i < max_ite)
+            cumtrapz_norm(glbParam->dr, betaPar_ite, 0, indx_Ref, nBins - 1, int_beta);
+    }
+
+    free(B);
+    free(beta_mid);
+    free(int_beta);
+
+	for (int i = indxInitSig; i < nBins; i++)
+	{
+		alphaPar_ite[i] = betaPar_ite[i] * LR_;
+		betaT[i]        = betaPar_ite[i] + betaMol[i];
+	}
+	for (int i = 0; i < indxInitSig; i++)
+	{ // ? CONFIGURATION BY DEFAULT: FILLING THE LOWER RANGES WITH THE FIRST VALUE OF THE INVERTED PROFILE (i.e., AT indxStart) AS A CONSTANT VALUE
+		betaPar_ite [i] = betaPar_ite [indxInitSig];
+		alphaPar_ite[i] = alphaPar_ite[indxInitSig];
+		betaT       [i] = betaPar_ite[i] + betaMol[i];
+	}
 }
 
 void CDataLevel_2::Find_Ref_Range( strcGlobalParameters *glbParam )
@@ -541,7 +898,30 @@ void CDataLevel_2::MonteCarloRandomError(strcGlobalParameters *glbParam, strcMol
 			errSigSet.pr2Noisy[m][i] = errSigSet.prNoisy[m][i] * (glbParam->r[i]*glbParam->r[i]) ; // MAKE pr2 NOISY
 		}
 		printf("%d/%d, ", m+1, glbParam->MonteCarlo_N_SigSet_Err ) ; fflush(stdout) ;
-		FernaldInversion_MonteCarlo( (double*)errSigSet.pr2Noisy[m], (strcMolecularData*)dataMol, (strcGlobalParameters*)glbParam, (int)m ) ;
+
+		Elastic_Optical_Retrieval_PreProcessing( (double*)errSigSet.pr2Noisy[m], (strcGlobalParameters*)glbParam, (strcMolecularData*)dataMol ) ;
+
+		if ( strncmp(inversion_method, "FERNALD", 7) == 0 )
+		{
+			FernaldInversion_Core( (double*)errSigSet.pr2Noisy[m], (strcGlobalParameters*)glbParam, (strcMolecularData*)dataMol, (double)LR_inv[glbParam->indxCh_to_process][glbParam->evSel], 
+								   (double*)errSigSet.alphaAer_ErrSet[m], (double*)errSigSet.betaAer_ErrSet[m] ) ;
+		}
+		else if ( strncmp(inversion_method, (const char*)"DIGIROLAMO", (size_t)10) == 0 )
+		{
+			DiGirolamoInversion_Core( (double*)errSigSet.pr2Noisy[m], (const strcGlobalParameters*)glbParam, (const strcMolecularData*)dataMol, (double)LR_inv[glbParam->indxCh_to_process][glbParam->evSel],
+									  (double*)errSigSet.alphaAer_ErrSet[m], (double*)errSigSet.betaAer_ErrSet[m] ) ;
+		}
+
+		char fill_method[50] ;
+		ReadAnalysisParameter( (char*)glbParam->FILE_SOFT_CODED_VALUES, (const char*)"FILL_ALPHA_LOWER_RANGES_METHOD", (const char*)"string", (char*)fill_method, 50 ) ;
+		if ( (strcmp( aeronet_file, "NOT_FOUND") !=0) && (AOD_Lidar_Time[glbParam->indxCh_to_process][glbParam->evSel]) && (strcmp(fill_method, "SLOPE")==0) )
+		{	// IF THERE IS AERONET DATA TO COMPARE, COMPLETE THE LOWER PART OF THE PROFILES BASED THE CUMULATIVE INTEGRAL OF ALPHA.
+			Fill_Lower_Ranges_Alpha_Slope( (double*)&errSigSet.alphaAer_ErrSet[m][0], 
+			 							   (double*)&errSigSet.betaAer_ErrSet [m][0], 
+										   (double)LR_inv[glbParam->indxCh_to_process][glbParam->evSel],
+										   (double)AOD_Lidar_Time[glbParam->indxCh_to_process][glbParam->evSel],
+										   (strcGlobalParameters*)glbParam ) ;
+		}
 
 		if ( glbParam->avg_Points_Fernald[glbParam->chSel] >1 )
 		{
@@ -560,119 +940,94 @@ void CDataLevel_2::MonteCarloRandomError(strcGlobalParameters *glbParam, strcMol
 	// }
 } // void CDataLevel_2::MonteCarloRandomError( strcGlobalParameters *glbParam, int t, int c, strcMolecularData *dataMol)
 
-// USED FOR MONTE CARLO ERROR ESTIMATION. INVERT A SINGLE pr2_Noisy PROFILE OF INDEX m AT LR = LR_inv[glbParam->indxCh_to_process][glbParam->evSel]
-void CDataLevel_2::FernaldInversion_MonteCarlo( double *pr2_Noisy, strcMolecularData *dataMol, strcGlobalParameters *glbParam, const int m )
-{
-	FernaldInversion_PreProcessing( (double*)pr2_Noisy, (strcGlobalParameters*)glbParam, (strcMolecularData*)dataMol ) ;
-	
-	FernaldInversion_Core_MonteCarlo( (double*)pr2_Noisy, (strcGlobalParameters*)glbParam, (int)m, (strcMolecularData*)dataMol, (int)glbParam->indxInitSig, (int)glbParam->nBins_Ch[glbParam->chSel]-1 ) ;
-
-	char fill_method[50] ;
-	ReadAnalysisParameter( (char*)glbParam->FILE_SOFT_CODED_VALUES, (const char*)"FILL_ALPHA_LOWER_RANGES_METHOD", (const char*)"string", (char*)fill_method, 50 ) ;
-	if ( (strcmp( aeronet_file, "NOT_FOUND") !=0) && (AOD_Lidar_Time[glbParam->indxCh_to_process][glbParam->evSel]) && (strcmp(fill_method, "SLOPE")==0) )
-	{	// IF THERE IS AERONET DATA TO COMPARE, COMPLETE THE LOWER PART OF THE PROFILES BASED THE CUMULATIVE INTEGRAL OF ALPHA.
-		Fill_Lower_Ranges_Alpha_Slope( (double*)&errSigSet.alphaAer_ErrSet[m][0], 
-											(double*)&errSigSet.betaAer_ErrSet [m][0], 
-											(double)LR_inv[glbParam->indxCh_to_process][glbParam->evSel],
-											(double)AOD_Lidar_Time[glbParam->indxCh_to_process][glbParam->evSel],
-											(strcGlobalParameters*)glbParam ) ;
-	}
-
-} // void CDataLevel_2::FernaldInversion( double *pr2_, strcMolecularData *dataMol, strcGlobalParameters *glbParam )
-
-// USED FOR MONTE CARLO ERROR ESTIMATION. INVERT EVERY m PROFILE OF THE SET
-void CDataLevel_2::FernaldInversion_Core_MonteCarlo( double *pr2_, strcGlobalParameters *glbParam, int m, strcMolecularData *dataMol, int indxStart, int indxStop )
-{
-	memset( (double*)phi		  , 0, sizeof(double)*glbParam->nBins ) ;
-	memset( (double*)p  		  , 0, sizeof(double)*glbParam->nBins ) ;
-	memset( (double*)ip 		  , 0, sizeof(double)*glbParam->nBins ) ;
-	memset( (double*)ipN		  , 0, sizeof(double)*glbParam->nBins ) ;
-	memset( (double*)betaT		  , 0, sizeof(double)*glbParam->nBins ) ;
-	memset( (double*)intAlphaMol_Ref_r, 0, sizeof(double)*glbParam->nBins ) ;
-
-	memset( (double*)errSigSet.betaAer_ErrSet [m], 0, sizeof(double)*glbParam->nBins ) ;
-	memset( (double*)errSigSet.alphaAer_ErrSet[m], 0, sizeof(double)*glbParam->nBins ) ;
-
-	ka  = 1/fabs(LR_inv[glbParam->indxCh_to_process][glbParam->evSel]) ;
-	KM_ = 1/dataMol->LR_mol ;
-
-	// INTEGRALS ARE THRU SLANT PATH -> dr
-	cumtrapz_norm( (double)glbParam->dr, (double*)dataMol->alphaMol_avg[glbParam->indxCh_to_process], (int)indxStart, (int)indxRef_Fernald[glbParam->evSel], (int)indxStop, (double*)intAlphaMol_Ref_r ) ;
-
-	for( int i=indxStart ; i <=indxStop ; i++ )
-	{
-		pr2n[i] = pr2_[i] /pr2_Ref ;
-		phi[i]	= 2*((KM_-ka)/ka) * intAlphaMol_Ref_r[i]  ;
-		p[i]   	= pr2n[i] * exp(-phi[i]) ;
-	}
-	cumtrapz_norm( (double)glbParam->dr, (double*)p, (int)indxStart, (int)indxRef_Fernald[glbParam->evSel], (int)indxStop, (double*)ipN ) ;
-	for ( int i=indxStart ; i <=indxStop ; i++ )
-	{
-		betaT[i] = p[i] / ( (1/(R_ref * dataMol->betaMol_avg[glbParam->indxCh_to_process][indxRef_Fernald[glbParam->evSel]])) - (2/ka) * ipN[i] ) ;
-		if ( fpclassify(betaT[i]) == FP_NAN )
-			betaT[i] = (double)DBL_MAX ;
-	}
-
-	for ( int i=indxStart ; i <= indxStop ; i++ )
-	{
-		errSigSet.betaAer_ErrSet [m][i] = betaT[i] - dataMol->betaMol_avg[glbParam->indxCh_to_process][i] ;
-		errSigSet.alphaAer_ErrSet[m][i] = errSigSet.betaAer_ErrSet[m][i] * LR_inv[glbParam->indxCh_to_process][glbParam->evSel] ;
-	}
-	for (int i =0 ; i <= indxStart; i++)
-	{	// CONSTANT VALUE BY DEFAULT
-		errSigSet.betaAer_ErrSet [m][i] = errSigSet.betaAer_ErrSet[m][indxStart+1] ;
-		errSigSet.alphaAer_ErrSet[m][i] = errSigSet.alphaAer_ErrSet[m][indxStart+1] ;
-	}
-} // void CDataLevel_2::FernaldInversion_Core_MonteCarlo
-
 void CDataLevel_2::save_csv_file_prnoisy( strcGlobalParameters *glbParam, int t, int c )
 {
-	if ( c==glbParam->indxWL_PDL1[0] )
+	std::string output_dir = "";
+	if (glbParam->Path_File_Out != nullptr && strlen(glbParam->Path_File_Out) > 0)
 	{
-		// SAVE prNoisy IN A CSV FILE
-		char csv_fileName_prNoisy[256];
-		sprintf(csv_fileName_prNoisy, "dprNoisy_ev%02d_ch%02d.csv", t, c);
-		FILE *fp_csv = fopen(csv_fileName_prNoisy, "w");
-		if (fp_csv != nullptr)
+		std::string path_out(glbParam->Path_File_Out);
+		size_t last_slash = path_out.find_last_of("/\\");
+		if (last_slash != std::string::npos)
 		{
-			fprintf(fp_csv, "bin,range_m");
-			for (int m = 0; m < glbParam->MonteCarlo_N_SigSet_Err; m++)
-				fprintf(fp_csv, ",prNoisy_m%04d", m);
-			fprintf(fp_csv, "\n");
-
-			for (int i = 0; i < glbParam->nBins; i++)
-			{
-				fprintf(fp_csv, "%d,%lf", i, glbParam->r[i]) ;
-				for (int m = 0; m < glbParam->MonteCarlo_N_SigSet_Err; m++)
-					fprintf(fp_csv, ",%e", errSigSet.prNoisy[m][i]) ;
-				fprintf(fp_csv, "\n") ;
-			}
-			fclose(fp_csv);
+			output_dir = path_out.substr(0, last_slash + 1);
 		}
+	}
 
-		// SAVE data_File_L2_std IN A CSV FILE
-		char csv_fileName_std[256];
-		sprintf(csv_fileName_std, "data_File_L2_std_ev%02d_ch%02d.csv", t, c);
-		FILE *fp_csv_std = fopen(csv_fileName_std, "w");
-		if (fp_csv_std != nullptr)
+	// SAVE prNoisy IN A CSV FILE
+	char csv_fileName_prNoisy[1024];
+	sprintf(csv_fileName_prNoisy, "%sprNoisy_ev%02d_ch%02d.csv", output_dir.c_str(), t, c);
+	FILE *fp_csv = fopen(csv_fileName_prNoisy, "w");
+	if (fp_csv != nullptr)
+	{
+		printf("\n\033[32mSaving CSV file:\033[0m %s\n", csv_fileName_prNoisy);
+		fprintf(fp_csv, "bin,range_m");
+		for (int m = 0; m < glbParam->MonteCarlo_N_SigSet_Err; m++)
+			fprintf(fp_csv, ",prNoisy_m%04d", m);
+		fprintf(fp_csv, "\n");
+
+		for (int i = 0; i < glbParam->nBins; i++)
 		{
-			fprintf(fp_csv_std, "bin,range_m,data_File_L2,data_File_L2_std\n");
+			fprintf(fp_csv, "%d,%lf", i, glbParam->r[i]) ;
+			for (int m = 0; m < glbParam->MonteCarlo_N_SigSet_Err; m++)
+				fprintf(fp_csv, ",%e", errSigSet.prNoisy[m][i]) ;
+			fprintf(fp_csv, "\n") ;
+		}
+		fclose(fp_csv);
+	}
+
+	// SAVE data_File_L2_std IN A CSV FILE
+	char csv_fileName_std[1024];
+	sprintf(csv_fileName_std, "%sdata_File_L2_std_ev%02d_ch%02d.csv", output_dir.c_str(), t, c);
+	FILE *fp_csv_std = fopen(csv_fileName_std, "w");
+	if (fp_csv_std != nullptr)
+	{
+		printf("\033[32mSaving CSV file:\033[0m %s\n", csv_fileName_std);
+		fprintf(fp_csv_std, "bin,range_m,data_File_L2,data_File_L2_std\n");
+		for (int i = 0; i < glbParam->nBins; i++)
+		{
+			fprintf(fp_csv_std, "%d,%lf,%e,%e\n", i, glbParam->r[i], data_File_L2[t][c][i], data_File_L2_std[t][c][i]);
+		}
+		fclose(fp_csv_std);
+	}
+
+	// SAVE pr (real lidar signal) IN A CSV FILE
+	if (t == 0 && pr != nullptr)
+	{
+		char csv_fileName_prReal[1024];
+		sprintf(csv_fileName_prReal, "%sprReal_ev%02d_ch%02d.csv", output_dir.c_str(), t, c);
+		FILE *fp_csv_prReal = fopen(csv_fileName_prReal, "w");
+		if (fp_csv_prReal != nullptr)
+		{
+			printf("\033[32mSaving CSV file:\033[0m %s\n", csv_fileName_prReal);
+			fprintf(fp_csv_prReal, "bin,range_m,pr\n");
 			for (int i = 0; i < glbParam->nBins; i++)
 			{
-				fprintf(fp_csv_std, "%d,%lf,%e,%e\n", i, glbParam->r[i], data_File_L2[t][c][i], data_File_L2_std[t][c][i]);
+				fprintf(fp_csv_prReal, "%d,%lf,%e\n", i, glbParam->r[i], pr[t][c][i]);
 			}
-			fclose(fp_csv_std);
+			fclose(fp_csv_prReal);
 		}
 	}
 }
 
 void CDataLevel_2::save_csv_file_beta_mean_std( strcGlobalParameters *glbParam, int t, int c )
 {
-	char csv_fileName_beta[256];
-	sprintf(csv_fileName_beta, "betaAer_ErrSet_ev%02d_ch%02d.csv", t, c);
+	std::string output_dir = "";
+	if (glbParam->Path_File_Out != nullptr && strlen(glbParam->Path_File_Out) > 0)
+	{
+		std::string path_out(glbParam->Path_File_Out);
+		size_t last_slash = path_out.find_last_of("/\\");
+		if (last_slash != std::string::npos)
+		{
+			output_dir = path_out.substr(0, last_slash + 1);
+		}
+	}
+
+	char csv_fileName_beta[1024];
+	sprintf(csv_fileName_beta, "%sbetaAer_ErrSet_ev%02d_ch%02d.csv", output_dir.c_str(), t, c);
 	FILE *fp_csv = fopen(csv_fileName_beta, "w");
 	if (fp_csv != nullptr)
 	{
+		printf("\033[32mSaving CSV file:\033[0m %s\n", csv_fileName_beta);
 		fprintf(fp_csv, "bin,range_m,betaAer_mean,betaAer_std");
 		for (int m = 0; m < glbParam->MonteCarlo_N_SigSet_Err; m++)
 			fprintf(fp_csv, ",betaAer_m%04d", m); // HEADER
@@ -1318,3 +1673,439 @@ void CDataLevel_2::Fernald_1983( strcGlobalParameters *glbParam, int t, int c, s
 	} // for ( int l=0 ; l <nLRs ; l++ ) // LOOP ACROSS LRs
 }
 */
+// CDataLevel_2::FernaldInversion( strcGlobalParameters *glbParam, strcMolecularData *dataMol )
+// {
+// 	Elastic_Optical_Retrieval_PreProcessing ( (double*)pr2[glbParam->evSel][glbParam->chSel], (strcGlobalParameters*)glbParam, (strcMolecularData*)dataMol ) ;
+
+// 	printf("\n FernaldInversion()--> \nMax. Range= %lf ---- Ref. ranges: %lf - %lf m - Inversion range value: %f m \t Pr2(%d)= %2.3e\n", 
+// 				glbParam->rEndSig_ev_ch[glbParam->evSel][glbParam->chSel], glbParam->dr*indxRef_Fernald_Start[glbParam->evSel], 
+// 				glbParam->dr*indxRef_Fernald_Stop[glbParam->evSel], indxRef_Fernald[glbParam->evSel] *glbParam->dr, 
+// 				indxRef_Fernald[glbParam->evSel], pr2_Ref ) ;
+
+// // ********************** FERNALD INVERSION **********************
+// 	// for ( int lrLoop=0 ; lrLoop <LR_loop_Max ; lrLoop++ ) // LR_loop_Max = 1 en soft_coded_values.conf
+// 	// {
+// 	char fill_method[50] ;
+// 	ReadAnalysisParameter( (char*)glbParam->FILE_SOFT_CODED_VALUES, (const char*)"FILL_ALPHA_LOWER_RANGES_METHOD", (const char*)"string", (char*)fill_method, 50 ) ;
+// 	for ( int l=0 ; l <nLRs ; l++ ) // LOOP ACROSS LRs
+// 	{
+// 		FernaldInversion_Core( (double*)pr2[glbParam->evSel][glbParam->chSel], (strcGlobalParameters*)glbParam, (strcMolecularData*)dataMol, (double)LR[l],
+// 							   (double*)alpha_Aer[glbParam->indxCh_to_process][glbParam->evSel][l], (double*)beta_Aer[glbParam->indxCh_to_process][glbParam->evSel][l] ) ;
+
+// 		if ( (strcmp( aeronet_file, "NOT_FOUND") !=0) && (AOD_Lidar_Time[glbParam->indxCh_to_process][glbParam->evSel] >=0) && (strcmp(fill_method, "SLOPE")==0) )
+// 		{	// IF THERE IS AERONET DATA TO COMPARE, COMPLETE THE LOWER PART OF THE PROFILES BASED THE CUMULATIVE INTEGRAL OF ALPHA.
+// 			Fill_Lower_Ranges_Alpha_Slope( (double*)&alpha_Aer[glbParam->indxCh_to_process][glbParam->evSel][l][0], 
+// 												(double*)&beta_Aer [glbParam->indxCh_to_process][glbParam->evSel][l][0], 
+// 												(double)LR[l],
+// 												(double)AOD_Lidar_Time[glbParam->indxCh_to_process][glbParam->evSel],
+// 												(strcGlobalParameters*)glbParam ) ;
+// 		}
+
+// 		if ( glbParam->avg_Points_Fernald[glbParam->chSel] >1 )
+// 		{
+// 			smooth( (double*)&beta_Aer [glbParam->indxCh_to_process][glbParam->evSel][l][0], (int)0, (int)(glbParam->nBins-1), (int)glbParam->avg_Points_Fernald[glbParam->chSel], (double*)&beta_Aer [glbParam->indxCh_to_process][glbParam->evSel][l][0] ) ;
+// 			smooth( (double*)&alpha_Aer[glbParam->indxCh_to_process][glbParam->evSel][l][0], (int)0, (int)(glbParam->nBins-1), (int)glbParam->avg_Points_Fernald[glbParam->chSel], (double*)&alpha_Aer[glbParam->indxCh_to_process][glbParam->evSel][l][0] ) ;
+// 		}
+
+// 		sum( (double*)&alpha_Aer[glbParam->indxCh_to_process][glbParam->evSel][l][0], (int)0, (int)indxRef_Fernald[glbParam->evSel], (double*)&AOD_LR[glbParam->indxCh_to_process][glbParam->evSel][l] ) ;
+// 		AOD_LR[glbParam->indxCh_to_process][glbParam->evSel][l] = (double)(AOD_LR[glbParam->indxCh_to_process][glbParam->evSel][l] * glbParam->dr) ;
+
+// 		if ( (LR[l] == 50.0) && ( glbParam->iLambda[glbParam->chSel] == 532 ) )
+// 		{	// COMPUTE CENTER OF MASS FOR LR=50 sr
+// 			memset( (double*)dummy, 0, sizeof(double)*glbParam->nBins ) ;
+// 			for (int i =0; i<glbParam->nBins ; i++) 
+// 			{
+// 				dummy[i] = beta_Aer[glbParam->indxCh_to_process][glbParam->evSel][l][i] * glbParam->r[i] ;
+// 			}
+// 			double	cofm_num, cofm_den ;
+// 			sum( (double*)&dummy[0]													   , (int)0, (int)indxRef_Fernald[glbParam->evSel], (double*)&cofm_num ) ;
+// 			sum( (double*)&beta_Aer[glbParam->indxCh_to_process][glbParam->evSel][l][0], (int)0, (int)indxRef_Fernald[glbParam->evSel], (double*)&cofm_den ) ;
+// 			CofM[glbParam->evSel] = cofm_num /cofm_den ;
+// 		}
+// 		// printf("\nAOD@LR = %lf --> %lf", fabs(LR[l]), AOD_LR[glbParam->evSel][l]) ;
+// 	} // for ( int l=0 ; l <nLRs ; l++ ) // LOOP ACROSS LRs
+
+// 	// ? TAKE THE RIGHT LR: THE ONE OF THE SYNERGY OR THE PROFILES INVERTED WITH LR=50
+// 	if ( strcmp( aeronet_file, "NOT_FOUND") !=0 )
+// 	{ //! IF THERE **IS** AERONET DATA
+// 		if ( AOD_Lidar_Time[glbParam->indxCh_to_process][glbParam->evSel] >=0 )
+// 		{ // IF THERE IS AERONET DATA FOR THE LIDAR TIME -> FIND THE BEST LR VALUE
+// 			Find_Best_LR( (strcGlobalParameters*)glbParam ) ;
+// 		}
+// 		else
+// 		{ // IF THERE IS **NOT** AERONET DATA FOR THE LIDAR TIME -> USE LR=50sr AS DEFAULT
+// 			printf("\nThere is *NO* AERONET data for comparison at the lidar time. Lidar profiles inverted with LR=50 sr.\n") ;	
+// 			int		indx_LR_50 = -1 ;
+// 			for ( int l=0 ; l <nLRs ; l++ )
+// 			{ // LOOP ACROSS LRs TO FIND LR=50 AND ITS INDEX
+// 				if ( LR[l] == 50.0 ) // ! ASEGURARME QUE ESTE EN LOS LRs LEIDOS
+// 				{
+// 					indx_LR_50 = l ;
+// 					break ;
+// 				}
+// 			}
+// 			if ( indx_LR_50 == -1 )
+// 			{
+// 				LR[0] = 50.0   ;
+// 				indx_LR_50 = 0 ;
+// 			}
+// 			LR_inv [glbParam->indxCh_to_process][glbParam->evSel] = (double)LR[indx_LR_50] ;
+// 			AOD_inv[glbParam->indxCh_to_process][glbParam->evSel] = (double)AOD_LR[glbParam->indxCh_to_process][glbParam->evSel][indx_LR_50] ;
+// 			for (int i =0; i <glbParam->nBins_Ch[glbParam->chSel]; i++)
+// 			{
+// 				alpha_Aer_synergy[glbParam->indxCh_to_process][glbParam->evSel][i] = (double) alpha_Aer[glbParam->indxCh_to_process][glbParam->evSel][indx_LR_50][i] ;
+// 				beta_Aer_synergy [glbParam->indxCh_to_process][glbParam->evSel][i] = (double) beta_Aer [glbParam->indxCh_to_process][glbParam->evSel][indx_LR_50][i] ;
+// 			}
+// 		}
+// 	} // if ( strcmp( aeronet_file, "NOT_FOUND") !=0 ) --> IF THERE **IS** AERONET DATA
+// 	else
+// 	{ // THERE'S NO AERONET FILE. PARTICLE OPTICAL PROFILES ARE OBTAINED USING THE LRs SET IN THE CONFIGURATION FILE.
+// 	  // IN CASE NO LRs WHERE CONFIGURED, LR=50 SR IS USED BY DEFAULT.
+// 		printf("\nThere is NO AERONET data for comparison. ") ;
+		
+// 		if ( is_LR_set == false ) // LR[0] = 50 ALREADY LOADED
+// 			printf("Since there are no LRs defined in the configuration file, LR=50 sr will be used as default.\n") ;	
+// 		else
+// 		{
+// 			printf("\nError analysis performed using the first lidar ratio defined in the setting file (LR = %2.1lf sr).\n", LR[0]) ;	
+// 			LR_inv [glbParam->indxCh_to_process][glbParam->evSel] = (double)LR[0] ;
+// 		}
+// 	}
+
+// 	if ( glbParam->MonteCarlo_N_SigSet_Err >=1 )
+// 	{
+// 		printf("\nMonte Carlo error calculation for profile index %d and Channel: %d (%d nm) using LR= %2.1lf sr\r", glbParam->evSel, glbParam->chSel, glbParam->iLambda[glbParam->chSel], LR_inv[glbParam->indxCh_to_process][glbParam->evSel] ) ;
+// 		MonteCarloRandomError( (strcGlobalParameters*)glbParam, (strcMolecularData*)dataMol ) ;
+// 	}
+// } // void CDataLevel_2::FernaldInversion( strcGlobalP
+
+// void CDataLevel_2::FernaldInversion_Core_MonteCarlo( double *pr2_, strcGlobalParameters *glbParam, int m, strcMolecularData *dataMol, int indxStart, int indxStop )
+// {
+// 	memset( (double*)phi		  , 0, sizeof(double)*glbParam->nBins ) ;
+// 	memset( (double*)p  		  , 0, sizeof(double)*glbParam->nBins ) ;
+// 	memset( (double*)ip 		  , 0, sizeof(double)*glbParam->nBins ) ;
+// 	memset( (double*)ipN		  , 0, sizeof(double)*glbParam->nBins ) ;
+// 	memset( (double*)betaT		  , 0, sizeof(double)*glbParam->nBins ) ;
+// 	memset( (double*)intAlphaMol_Ref_r, 0, sizeof(double)*glbParam->nBins ) ;
+
+// 	memset( (double*)errSigSet.betaAer_ErrSet [m], 0, sizeof(double)*glbParam->nBins ) ;
+// 	memset( (double*)errSigSet.alphaAer_ErrSet[m], 0, sizeof(double)*glbParam->nBins ) ;
+
+// 	ka  = 1/fabs(LR_inv[glbParam->indxCh_to_process][glbParam->evSel]) ;
+// 	KM_ = 1/dataMol->LR_mol ;
+
+// 	// INTEGRALS ARE THRU SLANT PATH -> dr
+// 	cumtrapz_norm( (double)glbParam->dr, (double*)dataMol->alphaMol_avg[glbParam->indxCh_to_process], (int)indxStart, (int)indxRef_Fernald[glbParam->evSel], (int)indxStop, (double*)intAlphaMol_Ref_r ) ;
+
+// 	for( int i=indxStart ; i <=indxStop ; i++ )
+// 	{
+// 		pr2n[i] = pr2_[i] /pr2_Ref ;
+// 		phi[i]	= 2*((KM_-ka)/ka) * intAlphaMol_Ref_r[i]  ;
+// 		p[i]   	= pr2n[i] * exp(-phi[i]) ;
+// 	}
+// 	cumtrapz_norm( (double)glbParam->dr, (double*)p, (int)indxStart, (int)indxRef_Fernald[glbParam->evSel], (int)indxStop, (double*)ipN ) ;
+// 	for ( int i=indxStart ; i <=indxStop ; i++ )
+// 	{
+// 		betaT[i] = p[i] / ( (1/(R_ref * dataMol->betaMol_avg[glbParam->indxCh_to_process][indxRef_Fernald[glbParam->evSel]])) - (2/ka) * ipN[i] ) ;
+// 		if ( fpclassify(betaT[i]) == FP_NAN )
+// 			betaT[i] = (double)DBL_MAX ;
+// 	}
+
+// 	for ( int i=indxStart ; i <= indxStop ; i++ )
+// 	{
+// 		errSigSet.betaAer_ErrSet [m][i] = betaT[i] - dataMol->betaMol_avg[glbParam->indxCh_to_process][i] ;
+// 		errSigSet.alphaAer_ErrSet[m][i] = errSigSet.betaAer_ErrSet[m][i] * LR_inv[glbParam->indxCh_to_process][glbParam->evSel] ;
+// 	}
+// 	for (int i =0 ; i <= indxStart; i++)
+// 	{	// CONSTANT VALUE BY DEFAULT
+// 		errSigSet.betaAer_ErrSet [m][i] = errSigSet.betaAer_ErrSet[m][indxStart+1] ;
+// 		errSigSet.alphaAer_ErrSet[m][i] = errSigSet.alphaAer_ErrSet[m][indxStart+1] ;
+// 	}
+// } // void CDataLevel_2::FernaldInversion_Core_MonteCarlo
+
+// void CDataLevel_2::FernaldInversion_MonteCarlo( double *pr2_Noisy, strcMolecularData *dataMol, strcGlobalParameters *glbParam, const int m )
+// {
+// 	// Elastic_Optical_Retrieval_PreProcessing( (double*)pr2_Noisy, (strcGlobalParameters*)glbParam, (strcMolecularData*)dataMol ) ;
+
+// 	FernaldInversion_Core_MonteCarlo( (double*)pr2_Noisy, (strcGlobalParameters*)glbParam, (int)m, (strcMolecularData*)dataMol, (int)glbParam->indxInitSig, (int)glbParam->nBins-1 ) ;
+
+// 	char fill_method[50] ;
+// 	ReadAnalysisParameter( (char*)glbParam->FILE_SOFT_CODED_VALUES, (const char*)"FILL_ALPHA_LOWER_RANGES_METHOD", (const char*)"string", (char*)fill_method, 50 ) ;
+// 	if ( (strcmp( aeronet_file, "NOT_FOUND") !=0) && (AOD_Lidar_Time[glbParam->indxCh_to_process][glbParam->evSel]) && (strcmp(fill_method, "SLOPE")==0) )
+// 	{	// IF THERE IS AERONET DATA TO COMPARE, COMPLETE THE LOWER PART OF THE PROFILES BASED THE CUMULATIVE INTEGRAL OF ALPHA.
+// 		Fill_Lower_Ranges_Alpha_Slope( (double*)&errSigSet.alphaAer_ErrSet[m][0], 
+// 											(double*)&errSigSet.betaAer_ErrSet [m][0], 
+// 											(double)LR_inv[glbParam->indxCh_to_process][glbParam->evSel],
+// 											(double)AOD_Lidar_Time[glbParam->indxCh_to_process][glbParam->evSel],
+// 											(strcGlobalParameters*)glbParam ) ;
+// 	}
+
+// } // void CDataLevel_2::FernaldInversion( double *pr2_, strcMolecularData *dataMol, strcGlobalParameters *glbParam )
+
+// void CDataLevel_2::DiGirolamoInversion( strcGlobalParameters *glbParam, strcMolecularData *dataMol )
+// {
+// 	Solve_Reference_Height( (double*)pr2[glbParam->evSel][glbParam->chSel], (strcGlobalParameters*)glbParam, (strcMolecularData*)dataMol ) ;
+
+// 	printf("\n DiGirolamoInversion()--> \nMax. Range= %lf ---- Ref. ranges: %lf - %lf m - Inversion range value: %f m \t Pr2(%d)= %2.3e\n", 
+// 				glbParam->rEndSig_ev_ch[glbParam->evSel][glbParam->chSel], glbParam->dr*indxRef_Fernald_Start[glbParam->evSel], 
+// 				glbParam->dr*indxRef_Fernald_Stop[glbParam->evSel], indxRef_Fernald[glbParam->evSel] *glbParam->dr, 
+// 				indxRef_Fernald[glbParam->evSel], pr2_Ref ) ;
+
+// // ********************** DIGIROLAMO INVERSION **********************
+// 	char fill_method[50] ;
+// 	ReadAnalysisParameter( (char*)glbParam->FILE_SOFT_CODED_VALUES, (const char*)"FILL_ALPHA_LOWER_RANGES_METHOD", (const char*)"string", (char*)fill_method, 50 ) ;
+// 	for ( int l=0 ; l <nLRs ; l++ ) // LOOP ACROSS LRs
+// 	{
+// 		DiGirolamoInversion_Core( (double*)pr2[glbParam->evSel][glbParam->chSel], (const strcGlobalParameters*)glbParam, (const strcMolecularData*)dataMol, (int)l ) ;
+
+// 		if ( (strcmp( aeronet_file, "NOT_FOUND") !=0) && (AOD_Lidar_Time[glbParam->indxCh_to_process][glbParam->evSel] >=0) && (strcmp(fill_method, "SLOPE")==0) )
+// 		{	// IF THERE IS AERONET DATA TO COMPARE, COMPLETE THE LOWER PART OF THE PROFILES BASED THE CUMULATIVE INTEGRAL OF ALPHA.
+// 			Fill_Lower_Ranges_Alpha_Slope( (double*)&alpha_Aer[glbParam->indxCh_to_process][glbParam->evSel][l][0], 
+// 												(double*)&beta_Aer [glbParam->indxCh_to_process][glbParam->evSel][l][0], 
+// 												(double)LR[l],
+// 												(double)AOD_Lidar_Time[glbParam->indxCh_to_process][glbParam->evSel],
+// 												(strcGlobalParameters*)glbParam ) ;
+// 		}
+
+// 		if ( glbParam->avg_Points_Fernald[glbParam->chSel] >1 )
+// 		{
+// 			smooth( (double*)&beta_Aer [glbParam->indxCh_to_process][glbParam->evSel][l][0], (int)0, (int)(glbParam->nBins-1), (int)glbParam->avg_Points_Fernald[glbParam->chSel], (double*)&beta_Aer [glbParam->indxCh_to_process][glbParam->evSel][l][0] ) ;
+// 			smooth( (double*)&alpha_Aer[glbParam->indxCh_to_process][glbParam->evSel][l][0], (int)0, (int)(glbParam->nBins-1), (int)glbParam->avg_Points_Fernald[glbParam->chSel], (double*)&alpha_Aer[glbParam->indxCh_to_process][glbParam->evSel][l][0] ) ;
+// 		}
+
+// 		sum( (double*)&alpha_Aer[glbParam->indxCh_to_process][glbParam->evSel][l][0], (int)0, (int)indxRef_Fernald[glbParam->evSel], (double*)&AOD_LR[glbParam->indxCh_to_process][glbParam->evSel][l] ) ;
+// 		AOD_LR[glbParam->indxCh_to_process][glbParam->evSel][l] = (double)(AOD_LR[glbParam->indxCh_to_process][glbParam->evSel][l] * glbParam->dr) ;
+
+// 		if ( (LR[l] == 50.0) && ( glbParam->iLambda[glbParam->chSel] == 532 ) )
+// 		{	// COMPUTE CENTER OF MASS FOR LR=50 sr
+// 			memset( (double*)dummy, 0, sizeof(double)*glbParam->nBins ) ;
+// 			for (int i =0; i<glbParam->nBins ; i++) 
+// 			{
+// 				dummy[i] = beta_Aer[glbParam->indxCh_to_process][glbParam->evSel][l][i] * glbParam->r[i] ;
+// 			}
+// 			double	cofm_num, cofm_den ;
+// 			sum( (double*)&dummy[0]													   , (int)0, (int)indxRef_Fernald[glbParam->evSel], (double*)&cofm_num ) ;
+// 			sum( (double*)&beta_Aer[glbParam->indxCh_to_process][glbParam->evSel][l][0], (int)0, (int)indxRef_Fernald[glbParam->evSel], (double*)&cofm_den ) ;
+// 			CofM[glbParam->evSel] = cofm_num /cofm_den ;
+// 		}
+// 		// printf("\nAOD@LR = %lf --> %lf", fabs(LR[l]), AOD_LR[glbParam->evSel][l]) ;
+// 	} // for ( int l=0 ; l <nLRs ; l++ ) // LOOP ACROSS LRs
+
+// 	// ? TAKE THE RIGHT LR: THE ONE OF THE SYNERGY OR THE PROFILES INVERTED WITH LR=50
+// 	if ( strcmp( aeronet_file, "NOT_FOUND") !=0 )
+// 	{ //! IF THERE **IS** AERONET DATA
+// 		if ( AOD_Lidar_Time[glbParam->indxCh_to_process][glbParam->evSel] >=0 )
+// 		{ // IF THERE IS AERONET DATA FOR THE LIDAR TIME -> FIND THE BEST LR VALUE
+// 			Find_Best_LR( (strcGlobalParameters*)glbParam ) ;
+// 		}
+// 		else
+// 		{ // IF THERE IS **NOT** AERONET DATA FOR THE LIDAR TIME -> USE LR=50sr AS DEFAULT
+// 			printf("\nThere is *NO* AERONET data for comparison at the lidar time. Lidar profiles inverted with LR=50 sr.\n") ;	
+// 			int		indx_LR_50 = -1 ;
+// 			for ( int l=0 ; l <nLRs ; l++ )
+// 			{ // LOOP ACROSS LRs TO FIND LR=50 AND ITS INDEX
+// 				if ( LR[l] == 50.0 ) // ! ASEGURARME QUE ESTE EN LOS LRs LEIDOS
+// 				{
+// 					indx_LR_50 = l ;
+// 					break ;
+// 				}
+// 			}
+// 			if ( indx_LR_50 == -1 )
+// 			{
+// 				LR[0] = 50.0   ;
+// 				indx_LR_50 = 0 ;
+// 			}
+// 			LR_inv [glbParam->indxCh_to_process][glbParam->evSel] = (double)LR[indx_LR_50] ;
+// 			AOD_inv[glbParam->indxCh_to_process][glbParam->evSel] = (double)AOD_LR[glbParam->indxCh_to_process][glbParam->evSel][indx_LR_50] ;
+// 			for (int i =0; i <glbParam->nBins_Ch[glbParam->chSel]; i++)
+// 			{
+// 				alpha_Aer_synergy[glbParam->indxCh_to_process][glbParam->evSel][i] = (double) alpha_Aer[glbParam->indxCh_to_process][glbParam->evSel][indx_LR_50][i] ;
+// 				beta_Aer_synergy [glbParam->indxCh_to_process][glbParam->evSel][i] = (double) beta_Aer [glbParam->indxCh_to_process][glbParam->evSel][indx_LR_50][i] ;
+// 			}
+// 		}
+// 	} // if ( strcmp( aeronet_file, "NOT_FOUND") !=0 ) --> IF THERE **IS** AERONET DATA
+// 	else
+// 	{ // THERE'S NO AERONET FILE. PARTICLE OPTICAL PROFILES ARE OBTAINED USING THE LRs SET IN THE CONFIGURATION FILE.
+// 	  // IN CASE NO LRs WHERE CONFIGURED, LR=50 SR IS USED BY DEFAULT.
+// 		printf("\nThere is NO AERONET data for comparison. ") ;
+		
+// 		if ( is_LR_set == false ) // LR[0] = 50 ALREADY LOADED
+// 			printf("Since there are no LRs defined in the configuration file, LR=50 sr will be used as default.\n") ;	
+// 		else
+// 		{
+// 			printf("\nError analysis performed using the first lidar ratio defined in the setting file (LR = %2.1lf sr).\n", LR[0]) ;	
+// 			LR_inv [glbParam->indxCh_to_process][glbParam->evSel] = (double)LR[0] ;
+// 		}
+// 	}
+
+// 	if ( glbParam->MonteCarlo_N_SigSet_Err >=1 )
+// 	{
+// 		printf("\nMonte Carlo error calculation for profile index %d and Channel: %d (%d nm) using LR= %2.1lf sr\r", glbParam->evSel, glbParam->chSel, glbParam->iLambda[glbParam->chSel], LR_inv[glbParam->indxCh_to_process][glbParam->evSel] ) ;
+// 		MonteCarloRandomError( (strcGlobalParameters*)glbParam, (strcMolecularData*)dataMol ) ;
+// 	}
+// } // void CDataLevel_2::DiGirolamoInversion( strcGlobalParameters *glbParam, strcMolecularData *dataMol)
+
+// void CDataLevel_2::DiGirolamoInversion_Core_MonteCarlo( double *pr2_, strcGlobalParameters *glbParam, strcMolecularData *dataMol, int m )
+// {
+//     const int nBins = glbParam->nBins;
+//     const int indx_Ref = indxRef_Fernald[glbParam->evSel];
+//     if (nBins <= 0 || indx_Ref < 0 || indx_Ref >= nBins) 
+// 	{
+//         return;
+//     }
+
+//     int indxInitSig = glbParam->indxInitSig;
+//     if (indxInitSig < 0) 
+// 	{
+//         indxInitSig = 0;
+//     } else if (indxInitSig >= nBins) 
+// 	{
+//         indxInitSig = nBins - 1;
+//     }
+
+//     double * __restrict__ B = (double *)malloc((size_t)nBins * sizeof(double));
+//     if (!B) 
+// 	{
+//         return;
+//     }
+
+//     const double* __restrict__ r            = (double*)glbParam->r;
+//     const double* __restrict__ TM2r         = (double*)dataMol->TM2r[glbParam->indxCh_to_process];
+//     const double* __restrict__ betaMol      = (double*)dataMol->betaMol[glbParam->indxCh_to_process];
+//     double* __restrict__ betaPar_ite        = (double*)errSigSet.betaAer_ErrSet [m] ;	memset( (double*)betaPar_ite , 0, sizeof(double)*glbParam->nBins ) ;
+//     double* __restrict__ alphaPar_ite       = (double*)errSigSet.alphaAer_ErrSet[m] ;	memset( (double*)alphaPar_ite, 0, sizeof(double)*glbParam->nBins ) ;
+//     const double lr                         = LR_inv[glbParam->indxCh_to_process][glbParam->evSel] ;
+
+//     if (pr2_Ref == 0.0 || !std::isfinite(pr2_Ref) || TM2r[indx_Ref] == 0.0)
+//     {
+//         free(B);
+//         return;
+//     }
+
+//     const double scale_B = (betaMol[indx_Ref] * TM2r[indx_Ref]) /pr2_Ref ; // pr2_[indx_Ref];
+//     const int last       = nBins - 1;
+//     const int max_ite    = 100  ;
+//     const double tol     = 0.05 ;
+//     const double tol_sq  = tol * tol;
+
+//     /* Initial backward sweep before loop:
+//      * Compute B[j], initial betaPar_ite[j], and initial inv_Tp2[j] = 1 / Tp2_back_ite_r[j]
+//      * all in a single backward pass! We store inv_Tp2[j] in alphaPar_ite[j]. */
+//     B[last] = (TM2r[last] != 0.0) ? (pr2_[last] * scale_B / TM2r[last]) : 0.0;
+//     double b_next = B[last] - betaMol[last];
+//     betaPar_ite [last] = b_next;
+//     alphaPar_ite[last] = 1.0;
+
+//     double two_beta_int = 0.0;
+//     for (int j = last - 1; j >= 0; j--) 
+// 	{
+//         B[j] = (TM2r[j] != 0.0) ? (pr2_[j] * scale_B / TM2r[j]) : 0.0;
+//         double b_curr = B[j] - betaMol[j];
+//         betaPar_ite[j] = b_curr;
+
+//         double dr_flip = r[j] - r[j + 1];
+//         two_beta_int += dr_flip * (b_curr + b_next);
+//         b_next = b_curr;
+
+//         // alphaPar_ite[j] = safe_exp_bounded(lr * two_beta_int);
+// 		alphaPar_ite[j] = exp(lr * two_beta_int);
+//     }
+
+//     /* Iterative refinement:
+//      * Because the backward cumulative integral at index j only depends on indices j..last,
+//      * the intermediate profile update, the first backward integration, the final profile
+//      * update, the convergence norm accumulation, AND the next iteration's backward
+//      * integration can all be fused into ONE SINGLE backward sweep per iteration! */
+//     for (int i = 1; i <= max_ite; i++) 
+// 	{
+//         double b_old_last = betaPar_ite[last];
+//         double b_mid_next = B[last] - betaMol[last]; /* Since inv_Tp2[last] == 1.0 */
+//         double b_new_next = b_mid_next;              /* Since inv_Tp2_mid[last] == 1.0 */
+
+//         betaPar_ite[last]  = b_new_next;
+//         alphaPar_ite[last] = 1.0;
+
+//         double two_beta_mid_int = 0.0;
+//         double two_beta_new_int = 0.0;
+
+//         double sum_sq_diff = 0.0;
+//         double sum_sq_prev = 0.0;
+//         if (last >= indxInitSig) 
+// 		{
+//             double diff = b_new_next - b_old_last;
+//             sum_sq_diff += diff * diff;
+//             sum_sq_prev += b_old_last * b_old_last;
+//         }
+
+//         for (int j = last - 1; j >= 0; j--) 
+// 		{
+//             double b_old   = betaPar_ite[j];
+//             double inv_Tp2 = alphaPar_ite[j];
+//             double b_j     = B[j];
+//             double b_mol   = betaMol[j];
+
+//             /* First half-step at bin j */
+//             double b_mid = b_j * inv_Tp2 - b_mol;
+
+//             double dr_flip = r[j] - r[j + 1];
+//             two_beta_mid_int += dr_flip * (b_mid + b_mid_next);
+//             b_mid_next = b_mid;
+
+//             /* Second half-step at bin j */
+//             // double inv_Tp2_mid = safe_exp_bounded(lr * two_beta_mid_int);
+// 			double inv_Tp2_mid = exp(lr * two_beta_mid_int) ;
+//             double b_new = b_j * inv_Tp2_mid - b_mol;
+//             betaPar_ite[j] = b_new;
+
+//             /* Precompute inv_Tp2 at bin j for the next iteration (i + 1) */
+//             two_beta_new_int += dr_flip * (b_new + b_new_next);
+//             b_new_next = b_new;
+//             // alphaPar_ite[j] = safe_exp_bounded(lr * two_beta_new_int);
+// 			alphaPar_ite[j] = exp(lr * two_beta_new_int) ;
+
+//             if (j >= indxInitSig) 
+// 			{
+//                 double diff = b_new - b_old;
+//                 sum_sq_diff += diff * diff;
+//                 sum_sq_prev += b_old * b_old;
+//             }
+//         }
+
+//         if (sum_sq_prev > 0.0 && sum_sq_diff <= tol_sq * sum_sq_prev) 
+// 		{
+//             // printf("\nExiting in iteration number %d\n", i);
+//             break;
+//         }
+//     }
+
+//     free(B);
+
+// 	for (int i=indxInitSig ; i< nBins ; i++)
+// 	{
+// 		alphaPar_ite[i] = betaPar_ite[i] * lr ;
+// 	}
+// 	for (int i =0 ; i <indxInitSig ; i++)
+// 	{ // CONFIGURATION BY DEFAULT: FILLING THE LOWER RANGES WITH THE FIRST VALUE OF THE INVERTED PROFILE (i.e., AT indxStart) AS A CONSTANT VALUE
+// 		betaPar_ite [i] = betaPar_ite [indxInitSig] ;
+// 		alphaPar_ite[i] = alphaPar_ite[indxInitSig] ;
+// 	}
+// } // void CDataLevel_2::DiGirolamoInversion_Core_MonteCarlo
+
+// void CDataLevel_2::DiGirolamoInversion_MonteCarlo( double *pr2_Noisy, strcMolecularData *dataMol, strcGlobalParameters *glbParam, const int m )
+// {
+// 	Elastic_Optical_Retrieval_PreProcessing( (double*)pr2_Noisy, (strcGlobalParameters*)glbParam, (strcMolecularData*)dataMol ) ;
+
+// 	DiGirolamoInversion_Core_MonteCarlo( (double*)pr2_Noisy, (strcGlobalParameters*)glbParam, (strcMolecularData*)dataMol, (int)m ) ;
+
+// 	char fill_method[50] ;
+// 	ReadAnalysisParameter( (char*)glbParam->FILE_SOFT_CODED_VALUES, (const char*)"FILL_ALPHA_LOWER_RANGES_METHOD", (const char*)"string", (char*)fill_method, 50 ) ;
+// 	if ( (strcmp( aeronet_file, "NOT_FOUND") !=0) && (AOD_Lidar_Time[glbParam->indxCh_to_process][glbParam->evSel]) && (strcmp(fill_method, "SLOPE")==0) )
+// 	{	// IF THERE IS AERONET DATA TO COMPARE, COMPLETE THE LOWER PART OF THE PROFILES BASED THE CUMULATIVE INTEGRAL OF ALPHA.
+// 		Fill_Lower_Ranges_Alpha_Slope( (double*)&errSigSet.alphaAer_ErrSet[m][0], 
+// 											(double*)&errSigSet.betaAer_ErrSet [m][0], 
+// 											(double)LR_inv[glbParam->indxCh_to_process][glbParam->evSel],
+// 											(double)AOD_Lidar_Time[glbParam->indxCh_to_process][glbParam->evSel],
+// 											(strcGlobalParameters*)glbParam ) ;
+// 	}
+
+// } // void CDataLevel_2::DiGirolamoInversion_MonteCarlo( double *pr2_, strcGlobalParameters *glbParam )

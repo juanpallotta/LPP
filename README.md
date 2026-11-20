@@ -423,6 +423,10 @@ An example of the variables contained in the configuration file needed for data 
 # PARAMETERS FOR lpp2
 ##########################################################################################
 
+# SELECTION OF THE INVERSION METHOD
+# INVERSION_METHOD = FERNALD
+INVERSION_METHOD = DIGIROLAMO
+
 # INDEX OF THE CHANNEL TO BE INVERTED (INDEXED FROM 0)
 indxWL_PDL2 = 0 , 2 , 6
 
@@ -467,6 +471,11 @@ R_ref = 1
 
 A description of each of these parameters is described below:
 
+* `INVERSION_METHOD`: Inversion method used for the data level 2 optical retrievals. There are two options:
+  * `FERNALD`: Inversion metod based on the Fernald et. al. inversion method ([https://doi.org/10.1364/AO.23.000652](https://doi.org/10.1364/AO.23.000652)).
+  * `DIGIROLAMO`: A modified version of the DiGirolamo et. al. inversion method, described in the paper "Aerosol observations by lidar in the nocturnal boundary layer" ([https://doi.org/10.1364/AO.38.004585](https://doi.org/10.1364/AO.38.004585)). The modified version implemented here does not require knowing the instrumental constant of the atmosphere.  
+
+If the the `INVERSION_METHOD`, is commented or it doesn't exist in the configuration file, the default option is `DIGIROLAMO`.
 * `indxWL_PDL2`: Index of the channel used for the inversion (starting at 0). More than one channel can be accepted for the inversion, and the aerosol optical output will have dimensions of `time`, `LR` and `range`. Be sure the channel selected are only elastic, since in the current version of LPP only elastic inversion is possible.
 * `numEventsToAvg_PDL2`: Variable related to the time averaging for L2 data level products. This parameters tell to `lpp2` the numbers of lidar profiles to average and produce one merged profile. After this, the `time` dimension in the NetCDF file for the L2 data products will be reduced by `numEventsToAvg_PDL2` times. The averaging is applied to the L0 lidar profiles matrix.
 * `MonteCarlo_N_SigSet_Err`: Number of lidar signals set for the Monte Carlo random error analysis (based on the SCC algorithm described in [https://doi.org/10.5194/amt-9-491-2016](https://doi.org/10.5194/amt-9-491-2016)). If `MonteCarlo_N_SigSet_Err` is lower than 0, error analysis won't be computed in the data level 2.

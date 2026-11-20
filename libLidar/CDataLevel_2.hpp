@@ -17,10 +17,10 @@ class CDataLevel_2
 	public:
 		CDataLevel_2( strcGlobalParameters* ) ;
 		~CDataLevel_2()  					  ;
-		void 	FernaldInversion( strcGlobalParameters*, strcMolecularData* 					 		) ;
-		void 	FernaldInversion_MonteCarlo( double*, strcMolecularData *, strcGlobalParameters * , int ) ;
-		void 	FernaldInversion_PreProcessing( double*, strcGlobalParameters*, strcMolecularData*		) ;
-		void 	Fill_Lower_Ranges_Alpha_Slope( double*, double*, double, double, strcGlobalParameters*		) ;
+		void 	Solve_Reference_Height		( double*, strcGlobalParameters*, strcMolecularData*			  		) ;
+		void 	Elastic_Optical_Retrieval	( 		   strcGlobalParameters*, strcMolecularData* 					) ;
+		void 	Elastic_Optical_Retrieval_PreProcessing( double*, strcGlobalParameters*, strcMolecularData*					) ;
+		void 	Fill_Lower_Ranges_Alpha_Slope( double*, double*, double, double, strcGlobalParameters*				) ;
 		int 	AngstromProfiles( strcGlobalParameters* 										 		) ;
 		void 	Raman_Inversion ( strcGlobalParameters*, strcMolecularData* 					 		) ;
 		void 	Find_Best_LR    ( strcGlobalParameters* 										 		) ;
@@ -97,10 +97,12 @@ class CDataLevel_2
 		int		indxMin_absDiff = 0;
 		double  minDiff = 0		;
 		std::string 	reference_method = "";
+		char	inversion_method[50] = "" ;
 
 	private:
-		void 	FernaldInversion_Core( double*, strcGlobalParameters*, int, strcMolecularData*, int, int ) ;
-		void 	FernaldInversion_Core_MonteCarlo( double*, strcGlobalParameters*, int, strcMolecularData*, int, int ) ;
+		void 	FernaldInversion_Core                    ( double*, strcGlobalParameters*, strcMolecularData*, double, double*, double* 	) ;
+		void 	DiGirolamoInversion_Core                 ( const double* __restrict__, const strcGlobalParameters* __restrict__,const strcMolecularData* __restrict__, double, double*, double* ) ;
+		void 	DiGirolamoInversion_Core_v0              ( const double* __restrict__, const strcGlobalParameters* __restrict__,const strcMolecularData* __restrict__, double, double*, double* ) ;
 		int 	*indxRef_Fernald_Start = nullptr, *indxRef_Fernald_Stop = nullptr ;
 		bool	is_LR_set = false ; // TO KNOW IF LR IS SET IN THE CONFIGURATION FILE.
 

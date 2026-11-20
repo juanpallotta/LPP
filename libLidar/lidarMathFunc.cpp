@@ -101,9 +101,24 @@ void trapz( double dx, double *y, int binInic, int binEnd, double *integral )
 
 void cumtrapz_norm ( double dx, double *y, int indxInic, int indxRef, int indxEnd, double *intFunc_Norm )
 {
-    if ( indxRef < indxInic || indxRef >= indxEnd) 
+    if ( y == nullptr || intFunc_Norm == nullptr )
     {
-        printf("Error cumtrapz_norm: Normalization index out of bounds.\n");
+        printf("Error cumtrapz_norm: Null pointer passed.\n");
+        return;
+    }
+    if ( !std::isfinite(dx) )
+    {
+        printf("Error cumtrapz_norm: Non-finite step dx.\n");
+        return;
+    }
+    if ( indxInic < 0 || indxInic > indxEnd )
+    {
+        printf("Error cumtrapz_norm: Invalid integration bounds [%d, %d].\n", indxInic, indxEnd);
+        return;
+    }
+    if ( indxRef < indxInic || indxRef > indxEnd )
+    {
+        printf("Error cumtrapz_norm: Normalization index (%d) out of bounds [%d, %d].\n", indxRef, indxInic, indxEnd);
         return;
     }
 

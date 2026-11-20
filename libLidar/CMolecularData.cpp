@@ -431,7 +431,6 @@ void CMolecularData::Get_Mol_Data_L2( strcGlobalParameters *glbParam, CNetCDF_Li
 			{
 				if( ch == glbParam->indxWL_PDL2[glbParam->indxCh_to_process] )
 				{
-
 					glbParam->chSel = ch ;
 					TemK_PresPa_to_N_Alpha_Beta_MOL ( (double*)dataMol.pPa, (double*)dataMol.tK, (double)(wl_factor*glbParam->iLambda[ch]*1e-9),
 													(double)co2_ppmv, (int)dataMol.nBins, (double*)dataMol.nMol,

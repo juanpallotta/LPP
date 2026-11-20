@@ -64,23 +64,28 @@ class Spinner:
         sys.stdout.write("\r" + " " * (len(self.message) + 10) + "\r")
         sys.stdout.flush()
 
-def gets_html(url):
-    try:
-        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (Windows NT 6.1; Win64; x64)'})
-        with Spinner("Downloading sounding data from server..."):
-            html = urllib.request.urlopen(req, timeout=15).read().decode("utf-8")
-    except HTTPError as e:
-        if e.code not in (400, 404):
-            print('The server couldn\'t fulfill the SOUNDING requested.')
-            print('Error code: ', e.code)
-        html = ""
-    except URLError as e:
-        print('We failed to reach the server.')
-        print('Reason: ', e.reason)
-        html = ""
-    except Exception:
-        html = ""
-    return html
+def gets_html(url, max_retries=1):
+    for attempt in range(max_retries + 1):
+        try:
+            req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (Windows NT 6.1; Win64; x64)'})
+            msg = "Downloading sounding data from server..." if attempt == 0 else "Retrying download from server..."
+            with Spinner(msg):
+                html = urllib.request.urlopen(req, timeout=15).read().decode("utf-8")
+            if html:
+                return html
+        except HTTPError as e:
+            if e.code not in (400, 404):
+                print('The server couldn\'t fulfill the SOUNDING requested.')
+                print('Error code: ', e.code)
+        except URLError as e:
+            print('We failed to reach the server.')
+            print('Reason: ', e.reason)
+        except Exception as e:
+            print(f'Download error: {e}')
+        if attempt < max_retries:
+            print_warning("  Download failed. Retrying once more...")
+            time.sleep(2)
+    return ""
 
 def load_acars_descriptions():
     desc_map = {}
@@ -137,7 +142,7 @@ def get_station_info_by_id(wmo_id, lidar_coords=None):
             pass
     return station_info
 
-def get_stations_sorted_by_distance(lat_target, lon_target, dat_file_path):
+def get_stations_sorted_by_distance(lat_target, lon_target, dat_file_path, max_distance_km=100.0):
     acars_descs = load_acars_descriptions()
     stations_list = []
     with open(dat_file_path, 'r', encoding='utf-8', errors='ignore') as f:
@@ -162,6 +167,8 @@ def get_stations_sorted_by_distance(lat_target, lon_target, dat_file_path):
             desc = acars_descs.get(wmo_id, name)
             
             distance = haversine(lat_target, lon_target, lat, lon)
+            if max_distance_km is not None and distance > max_distance_km:
+                continue
             stations_list.append({
                 'wmoid': wmo_id,
                 'name': name,
@@ -399,21 +406,20 @@ def main():
             print_error(f"Error: Database file not found: {dat_path}")
             return
             
-        sorted_stations = get_stations_sorted_by_distance(lat_target, lon_target, dat_path)
-        if not sorted_stations:
-            print_error("Error: Could not find any valid station in database.")
-            return
-
+        sorted_stations = get_stations_sorted_by_distance(lat_target, lon_target, dat_path, max_distance_km=100.0)
         downloaded_files = []
-        for i, station in enumerate(sorted_stations[:5]): # Try top 5 nearest stations
-            print(f"Nearest radiosounding station located: {station['name']} ({station['description']}) [WMO ID: {station['wmoid']}]")
-            print(f"Distance to lidar station coordinates: {station['distance']:.2f} km")
-            
-            downloaded_files = download_for_stations([station['wmoid']], years, months, idates, edates, args.output, station_info=station, lidar_coords=args.lat_long_lidar)
-            if downloaded_files:
-                break
-            else:
-                print_warning(f"Warning: Failed to download soundings from station {station['wmoid']}. Trying next nearest...")
+        if not sorted_stations:
+            print_error("Error: Could not find any valid station within 100 km in database.")
+        else:
+            for i, station in enumerate(sorted_stations[:5]): # Try top 5 nearest stations within 100 km
+                print(f"Nearest radiosounding station located: {station['name']} ({station['description']}) [WMO ID: {station['wmoid']}]")
+                print(f"Distance to lidar station coordinates: {station['distance']:.2f} km")
+                
+                downloaded_files = download_for_stations([station['wmoid']], years, months, idates, edates, args.output, station_info=station, lidar_coords=args.lat_long_lidar)
+                if downloaded_files:
+                    break
+                else:
+                    print_error(f"Warning: Failed to download soundings from station {station['wmoid']}. Trying next nearest...")
     else:
         if args.station:
             stations.extend([s.strip() for s in args.station.split(',')])

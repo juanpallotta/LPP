@@ -129,24 +129,24 @@ def plot_layer_mask(dataset, output_dir):
     
     im = ax.pcolormesh(time_datetime, range_data, layer_mask.T, cmap=custom_cmap, vmin=0, vmax=1, shading='auto')
 
-    # Find channel index for the slice
-    l2_channel_idx = None
-    if 'L2_Data' in dataset.groups:
-        l2_group = dataset.groups['L2_Data']
-        if 'indxChannel_for_Layer_Mask' in l2_group.variables:
-            l2_channel_idx = int(l2_group.variables['indxChannel_for_Layer_Mask'][0])
-        elif hasattr(l2_group, 'indxChannel_for_Layer_Mask'):
-            l2_channel_idx = int(getattr(l2_group, 'indxChannel_for_Layer_Mask'))
+    # # Find channel index for the slice
+    # l2_channel_idx = None
+    # if 'L2_Data' in dataset.groups:
+    #     l2_group = dataset.groups['L2_Data']
+    #     if 'indxChannel_for_Layer_Mask' in l2_group.variables:
+    #         l2_channel_idx = int(l2_group.variables['indxChannel_for_Layer_Mask'][0])
+    #     elif hasattr(l2_group, 'indxChannel_for_Layer_Mask'):
+    #         l2_channel_idx = int(getattr(l2_group, 'indxChannel_for_Layer_Mask'))
             
-    if l2_channel_idx is None:
-        l2_channel_idx = channel_idx
+    # if l2_channel_idx is None:
+    #     l2_channel_idx = channel_idx
 
-    # Plot maximum range for each profile
-    if 'MaxRangeAnalysis' in l1_group.variables:
-        max_range_data = l1_group.variables['MaxRangeAnalysis'][:]
-        if l2_channel_idx < max_range_data.shape[1]:
-            ax.plot(time_datetime, max_range_data[:, l2_channel_idx], 'r-', label='Max. range')
-            ax.legend(loc='upper right')
+    # # Plot maximum range for each profile
+    # if 'MaxRangeAnalysis' in l1_group.variables:
+    #     max_range_data = l1_group.variables['MaxRangeAnalysis'][:]
+    #     if l2_channel_idx < max_range_data.shape[1]:
+    #         ax.plot(time_datetime, max_range_data[:, l2_channel_idx], 'r-', label='Max. range')
+    #         ax.legend(loc='upper right')
 
     if len(time_datetime) <= 1:
         ax.text(0.5, 0.5, "No colormap is produce since there is only one profile to plot.", 
@@ -870,45 +870,70 @@ def plot_aerosol_backscatter_synergy_2d(dataset, output_dir):
         wl_val = float(wl_str)
 
         data = synergy_group.variables[var_name][:]
-
-        # Slice at the middle point in time
-        mid_idx = len(start_times) // 2
-        profile_data = data[mid_idx, :]
+        num_profiles = len(start_times)
 
         fig, ax = plt.subplots(figsize=(8, 10))
 
         # Wavelength color
         plot_color = get_wavelength_color(wl_val)
+        lr_var_name = f'LR_inv_{wl_str}nm'
+        has_lr = lr_var_name in synergy_group.variables
 
-        # Plot profile vs range (x-axis: backscatter, y-axis: range)
-        ax.plot(profile_data, range_data, color=plot_color, linewidth=1.5)
+        if num_profiles < 10:
+            for idx in range(num_profiles):
+                profile_data = data[idx, :]
+                t_start_str = format_utc_time(start_times[idx])
+                t_stop_str = format_utc_time(stop_times[idx])
+                label = f"{t_start_str} - {t_stop_str} UTC"
+                if has_lr:
+                    lr_val = synergy_group.variables[lr_var_name][idx]
+                    if not np.ma.is_masked(lr_val) and not np.isnan(lr_val):
+                        label += f" (LR={float(lr_val):.1f} sr)"
+
+                if num_profiles == 1:
+                    ax.plot(profile_data, range_data, color=plot_color, linewidth=1.5, label=label)
+                else:
+                    ax.plot(profile_data, range_data, linewidth=1.5, label=label)
+
+            if num_profiles > 1:
+                ax.legend(fontsize=8, loc='best')
+
+            t_first_str = format_utc_time(start_times[0])
+            t_last_str = format_utc_time(stop_times[-1])
+            title = f"Aerosol Backscatter @ {wl_str} nm ({num_profiles} profiles)\n{t_first_str} - {t_last_str} UTC"
+            profile_subset_data = data[:, (range_data >= 0) & (range_data <= MAX_RANGE_M)]
+        else:
+            # Slice at the middle point in time
+            mid_idx = num_profiles // 2
+            profile_data = data[mid_idx, :]
+
+            # Plot profile vs range (x-axis: backscatter, y-axis: range)
+            ax.plot(profile_data, range_data, color=plot_color, linewidth=1.5)
+
+            # Title
+            t_start_str = format_utc_time(start_times[mid_idx])
+            t_stop_str = format_utc_time(stop_times[mid_idx])
+
+            lr_val_str = "N/A"
+            if has_lr:
+                lr_val = synergy_group.variables[lr_var_name][mid_idx]
+                if not np.ma.is_masked(lr_val) and not np.isnan(lr_val):
+                    lr_val_str = f"{float(lr_val):.1f}"
+
+            title = f"Aerosol Backscatter @ {wl_str} nm - LR= {lr_val_str} sr\n{t_start_str} - {t_stop_str} UTC"
+            profile_subset_data = profile_data[(range_data >= 0) & (range_data <= MAX_RANGE_M)]
 
         ax.set_xlabel('Aerosol Backscatter profile [1/m/sr]', fontsize=11, fontweight='bold')
         ax.set_ylabel('Range [m]', fontsize=11, fontweight='bold')
         ax.set_ylim(0, min(MAX_RANGE_M, np.max(range_data)))
-
-        # Title
-        t_start_str = format_utc_time(start_times[mid_idx])
-        t_stop_str = format_utc_time(stop_times[mid_idx])
-
-        lr_val_str = "N/A"
-        lr_var_name = f'LR_inv_{wl_str}nm'
-        if lr_var_name in synergy_group.variables:
-            lr_val = synergy_group.variables[lr_var_name][mid_idx]
-            if not np.ma.is_masked(lr_val) and not np.isnan(lr_val):
-                lr_val_str = f"{float(lr_val):.1f}"
-
-        title = f"Aerosol Backscatter @ {wl_str} nm - LR= {lr_val_str} sr\n{t_start_str} - {t_stop_str} UTC"
         ax.set_title(title, fontsize=12, fontweight='bold')
 
         ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
 
         # Robust scaling for X axis (within 10 km range)
-        mask = (range_data >= 0) & (range_data <= MAX_RANGE_M)
-        profile_subset = profile_data[mask]
-        if profile_subset.size > 0:
+        if profile_subset_data.size > 0:
             # Convert MaskedArray to filled array with NaNs to avoid UserWarning and incorrect scaling
-            data_to_scale = np.asanyarray(profile_subset)
+            data_to_scale = np.asanyarray(profile_subset_data)
             if hasattr(data_to_scale, 'filled'):
                 data_to_scale = data_to_scale.filled(np.nan)
                 
@@ -1000,7 +1025,7 @@ def plot_aerosol_backscatter_l2_2d(dataset, output_dir):
         t_start_str = format_utc_time(start_times[mid_time_idx])
         t_stop_str = format_utc_time(stop_times[mid_time_idx])
         if lr_val is not None:
-            title = f"Aerosol Backscatter @ {wl_str} nm (LR = {lr_val:g} sr)\n{t_start_str} - {t_stop_str} UTC"
+            title = f"Aerosol Backscatter @ {wl_str} nm - LR = {lr_val:g} sr\n{t_start_str} - {t_stop_str} UTC"
         else:
             title = f"Aerosol Backscatter @ {wl_str} nm\n{t_start_str} - {t_stop_str} UTC"
         ax.set_title(title, fontsize=12, fontweight='bold')
@@ -1103,7 +1128,7 @@ def plot_aerosol_backscatter_l2_non_lr_2d(dataset, output_dir):
         t_start_str = format_utc_time(start_times[mid_time_idx])
         t_stop_str = format_utc_time(stop_times[mid_time_idx])
         if lr_val is not None:
-            title = f"Aerosol Backscatter @ {wl_str} nm (LR = {lr_val:g} sr)\n{t_start_str} - {t_stop_str} UTC"
+            title = f"Aerosol Backscatter @ {wl_str} nm - LR = {lr_val:g} sr\n{t_start_str} - {t_stop_str} UTC"
         else:
             title = f"Aerosol Backscatter @ {wl_str} nm\n{t_start_str} - {t_stop_str} UTC"
         ax.set_title(title, fontsize=12, fontweight='bold')
@@ -1216,7 +1241,7 @@ def plot_aerosol_backscatter_mean_std_2d(dataset, output_dir):
         # Title: Same rules as for the "L2_Data/Aerosol_Backscatter_<XXX>nm_LR". Include LR in title.
         t_start_str = format_utc_time(start_times[mid_time_idx])
         t_stop_str = format_utc_time(stop_times[mid_time_idx])
-        title = f"Aerosol Backscatter @ {wl_str} nm (LR = {lr_val:g} sr)\n{t_start_str} - {t_stop_str} UTC"
+        title = f"Aerosol Backscatter @ {wl_str} nm - LR = {lr_val:g} sr\n{t_start_str} - {t_stop_str} UTC"
         ax.set_title(title, fontsize=12, fontweight='bold')
 
         ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)

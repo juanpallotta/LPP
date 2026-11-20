@@ -555,8 +555,8 @@ void CNetCDF_Lidar::Set_LALINET_Units_L1( int ncid, int *var_ids )
 
 void CNetCDF_Lidar::Set_LALINET_Units_L2( int ncid, int *var_ids )
 {
-    if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[0], (const char*)"units", (size_t)strlen("Averaged ADC Counts / MHz"), (const char*)"Averaged ADC Counts / MHz") ) )
-       ERR(retval);
+    // if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[0], (const char*)"units", (size_t)strlen("Averaged ADC Counts / MHz"), (const char*)"Averaged ADC Counts / MHz") ) )
+    //    ERR(retval);
     // if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[1], (const char*)"units", (size_t)strlen("1/m*sr"), (const char*)"1/m*sr") ) )
     //    ERR(retval);
     if ( ( retval = nc_put_att_text ( (int)ncid, (int)var_ids[2], (const char*)"units", (size_t)strlen("a.u."), (const char*)"a.u.") ) )
@@ -1311,7 +1311,6 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParam
     id_dims_pr2[2] = id_dims_aer_3D[2] ; // range
 
     int var_ids[NVARS_LALINET_L2] ;
-    DefineVariable( (int)nc_id_group_L2, (char*)"Raw_Lidar_Data_L2_std"          , (const char*)"double", (int)num_dim_var, (int*)&id_dims_pr2[0]    , (int*)&var_ids[0]  ) ;
     DefineVariable( (int)nc_id_group_L2, (char*)"Range_Corrected_Lidar_Signal_L2", (const char*)"double", (int)num_dim_var, (int*)&id_dims_pr2[0]    , (int*)&var_ids[2]  ) ;
     DefineVariable( (int)nc_id_group_L2, (char*)"Start_Time_AVG_L2"              , (const char*)"int"   , (int)1          , (int*)&id_dims_aer_3D[0] , (int*)&var_ids[3]  ) ;
     DefineVariable( (int)nc_id_group_L2, (char*)"Stop_Time_AVG_L2"               , (const char*)"int"   , (int)1          , (int*)&id_dims_aer_3D[0] , (int*)&var_ids[4]  ) ;
@@ -1371,6 +1370,10 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParam
         if ( (retval = nc_def_grp( (int)nc_id_group_L2, (const char*)"Error_Data_Set", (int*)&nc_id_group_L2_ErrSet )) )
             ERR(retval);
 
+        DefineVariable( (int)nc_id_group_L2_ErrSet, (char*)"STD_Err_Lidar_Signals_L2", (const char*)"double", (int)num_dim_var, (int*)&id_dims_pr2[0], (int*)&var_ids[0] ) ;
+        if ( ( retval = nc_put_att_text ( (int)nc_id_group_L2_ErrSet, (int)var_ids[0], (const char*)"units", (size_t)strlen("Averaged ADC Counts / MHz"), (const char*)"Averaged ADC Counts / MHz") ) )
+            ERR(retval);
+
         var_id_alphaAer_meanErr = (int*) new int [glbParam->nCh_to_process_L2];
         var_id_betaAer_meanErr  = (int*) new int [glbParam->nCh_to_process_L2];
         var_id_alphaAer_stdErr  = (int*) new int [glbParam->nCh_to_process_L2];
@@ -1411,6 +1414,8 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParam
     ReadAnalysisParameter( (const char*)glbParam->FILE_PARAMETERS, (const char*)"R_ref"      , (const char*)"double" , (double*)&R_ref    ) ;
 
     if ( ( retval = nc_put_att_int( (int)nc_id_group_L2, (int)NC_GLOBAL, (const char*)"Averaged_Profiles_L2", NC_INT, 1, (const int*)&glbParam->numEventsToAvg ) ) )
+        ERR(retval);
+    if ( ( retval = nc_put_att_text( (int)nc_id_group_L2, (int)NC_GLOBAL, (const char*)"Inversion_Method", (size_t)strlen(oDL2->inversion_method), (const char*)oDL2->inversion_method ) ) )
         ERR(retval);
 
     Set_LALINET_Units_L2( (int)nc_id_group_L2, (int*)var_ids ) ;
@@ -1490,9 +1495,9 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL2( char *Path_File_Out, strcGlobalParam
                     if ( (retval = nc_put_vara_double((int)nc_id_group_L2, (int)var_ids[2], start_pr, count_pr, (double*)&oDL2->pr2[e][c][0])))
                         ERR(retval);
 
-                    if ( oDL2->data_File_L2_std != nullptr )
+                    if ( save_MC_err && oDL2->data_File_L2_std != nullptr )
                     {
-                        if ( (retval = nc_put_vara_double((int)nc_id_group_L2, (int)var_ids[0], start_pr, count_pr, (double*)&oDL2->data_File_L2_std[e][c][0])))
+                        if ( (retval = nc_put_vara_double((int)nc_id_group_L2_ErrSet, (int)var_ids[0], start_pr, count_pr, (double*)&oDL2->data_File_L2_std[e][c][0])))
                             ERR(retval);
                     }
                 }
