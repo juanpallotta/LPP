@@ -233,7 +233,7 @@ printf("\n========================================> Layer detection algorithm <=
                     if ( strcmp( oDL1->oLOp->compute_layer_mask.c_str(), "YES" ) ==0 )
                     {
                         printf("   --> Getting layers limits... ") ;
-                        if ( strcmp(  oDL1->oLOp->compute_pbl_mask.c_str(), "YES" ) ==0 )    printf(" and PBL layer. ") ;
+                        // if ( strcmp(  oDL1->oLOp->compute_pbl_mask.c_str(), "YES" ) ==0 )    printf(" and PBL layer. ") ;
                         oDL1->oLOp->Layer_Mask( (double*)&oDL1->pr_for_cloud_mask[t][0], (strcMolecularData*)&oMolData->dataMol, (strcGlobalParameters*)&glbParam ) ;
                     }
                     else

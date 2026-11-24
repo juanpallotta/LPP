@@ -707,7 +707,7 @@ def plot_aeronet_vs_lidar_and_angstrom(dataset, output_dir):
         axes[0].scatter(time_datetime[l_mask], lidar_aod[l_mask], color='orange' if primary_color == 'blue' else 'cyan', marker='x', s=60, label=f'Lidar AOD @ {wl_str} nm')
         axes[0].grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
         axes[0].set_ylabel(f'AOD at {wl_str} nm [dimensionless]', fontsize=10, fontweight='bold')
-        axes[0].legend(loc='best')
+        axes[0].legend(loc='upper right')
         
         # Limit y-lim axis between 0 and 50% higher than the maximum value
         max_val = 0.0
@@ -728,14 +728,14 @@ def plot_aeronet_vs_lidar_and_angstrom(dataset, output_dir):
         axes[1].scatter(time_datetime[lr_mask], lr_inv[lr_mask], color=primary_color, marker='D', label=f'LR @ {wl_str} nm')
         axes[1].grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
         axes[1].set_ylabel(f'LR @ {wl_str} nm', fontsize=10, fontweight='bold')
-        axes[1].legend(loc='best')
+        axes[1].legend(loc='upper right')
         axes[1].set_ylim(0, 100)
 
         # ---------------- Figure 3: Angstrom Exponent ----------------
         axes[2].scatter(time_datetime[ang_mask], angstrom_exp[ang_mask], color='purple', marker='s', label=f'Angstrom Exp {angstrom_limits[0]}-{angstrom_limits[1]} nm')
         axes[2].grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
         axes[2].set_ylabel(f'Angstrom Exponent at {angstrom_limits[0]}-{angstrom_limits[1]} nm [dimensionless]', fontsize=10, fontweight='bold')
-        axes[2].legend(loc='best')
+        axes[2].legend(loc='upper right')
         axes[2].set_ylim(0, 2)
 
         # X axis limits and formatting (shared across subplots via sharex)
@@ -896,7 +896,7 @@ def plot_aerosol_backscatter_synergy_2d(dataset, output_dir):
                     ax.plot(profile_data, range_data, linewidth=1.5, label=label)
 
             if num_profiles > 1:
-                ax.legend(fontsize=8, loc='best')
+                ax.legend(fontsize=8, loc='upper right')
 
             t_first_str = format_utc_time(start_times[0])
             t_last_str = format_utc_time(stop_times[-1])
@@ -1221,60 +1221,231 @@ def plot_aerosol_backscatter_mean_std_2d(dataset, output_dir):
                     if not np.ma.is_masked(val) and not np.isnan(val):
                         lr_val = float(val)
 
-        fig, ax = plt.subplots(figsize=(8, 10))
-
         # Wavelength color
         plot_color = get_wavelength_color(wl_val)
 
-        # Plot mean profile vs range
-        ax.plot(mean_profile, range_data, color=plot_color, linewidth=1.5, label='Mean')
-
-        # Shaded gray for +- standard deviation
         lower_bound = mean_profile - std_profile
         upper_bound = mean_profile + std_profile
-        ax.fill_betweenx(range_data, lower_bound, upper_bound, color='gray', alpha=0.35, label=r'$\pm 1\ \sigma$')
 
-        ax.set_xlabel('Aerosol Backscatter profile +- 1 std [1/m/sr]', fontsize=11, fontweight='bold')
-        ax.set_ylabel('Range [m]', fontsize=11, fontweight='bold')
-        ax.set_ylim(0, min(MAX_RANGE_M, np.max(range_data)))
-
-        # Title: Same rules as for the "L2_Data/Aerosol_Backscatter_<XXX>nm_LR". Include LR in title.
         t_start_str = format_utc_time(start_times[mid_time_idx])
         t_stop_str = format_utc_time(stop_times[mid_time_idx])
         title = f"Aerosol Backscatter @ {wl_str} nm - LR = {lr_val:g} sr\n{t_start_str} - {t_stop_str} UTC"
-        ax.set_title(title, fontsize=12, fontweight='bold')
 
-        ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
-
-        # Robust scaling for X axis (within 10 km range)
         mask = (range_data >= 0) & (range_data <= MAX_RANGE_M)
         profile_subset = upper_bound[mask]
         profile_subset_low = lower_bound[mask]
-        if profile_subset.size > 0:
-            data_to_scale_high = np.asanyarray(profile_subset)
-            data_to_scale_low = np.asanyarray(profile_subset_low)
-            if hasattr(data_to_scale_high, 'filled'):
-                data_to_scale_high = data_to_scale_high.filled(np.nan)
-            if hasattr(data_to_scale_low, 'filled'):
-                data_to_scale_low = data_to_scale_low.filled(np.nan)
-
-            v_min = np.nanpercentile(data_to_scale_low, 1)
-            v_max = np.nanpercentile(data_to_scale_high, 99)
-            padding = (v_max - v_min) * 0.1 if v_max > v_min else 1e-6
-            ax.set_xlim(v_min - padding, v_max + padding)
-
-            # Remark the grid line at x=0 by making it thicker
-            ax.axvline(0, color='gray', linestyle='-', linewidth=1.5, alpha=0.8)
-
-        plt.tight_layout()
-
-        # Save Plot
         lr_str = f"{lr_val:g}"
         date_prefix = get_file_date_prefix(start_times[0])
-        out_file = Path(output_dir) / f"{date_prefix}_Aerosol_Backscatter_{wl_str}nm_LR{lr_str}_with_error.png"
-        plt.savefig(out_file, dpi=300, bbox_inches='tight')
-        print(f"Saved L2 backscatter mean+-std error bar plot: {out_file}")
-        plt.close(fig)
+
+        for use_errorbar in (False, True):
+            fig, ax = plt.subplots(figsize=(8, 10))
+
+            if use_errorbar:
+                step = max(1, int(np.sum(mask)) // 50)
+                ax.errorbar(
+                    mean_profile,
+                    range_data,
+                    xerr=std_profile,
+                    color=plot_color,
+                    ecolor='black',
+                    elinewidth=0.9,
+                    capsize=2,
+                    errorevery=step,
+                    linewidth=1.5,
+                    label=r'Mean $\pm 1\ \sigma$'
+                )
+                out_file = Path(output_dir) / f"{date_prefix}_Aerosol_Backscatter_{wl_str}nm_LR{lr_str}_with_errorbars.png"
+                log_label = "errorbars"
+            else:
+                ax.plot(mean_profile, range_data, color=plot_color, linewidth=1.5, label='Mean')
+                ax.fill_betweenx(range_data, lower_bound, upper_bound, color='gray', alpha=0.35, label=r'$\pm 1\ \sigma$')
+                out_file = Path(output_dir) / f"{date_prefix}_Aerosol_Backscatter_{wl_str}nm_LR{lr_str}_with_error.png"
+                log_label = "shaded"
+
+            ax.set_xlabel('Aerosol Backscatter profile +- 1 std [1/m/sr]', fontsize=11, fontweight='bold')
+            ax.set_ylabel('Range [m]', fontsize=11, fontweight='bold')
+            ax.set_ylim(0, min(MAX_RANGE_M, np.max(range_data)))
+            ax.set_title(title, fontsize=12, fontweight='bold')
+            ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
+
+            # Robust scaling for X axis (within 10 km range)
+            if profile_subset.size > 0:
+                data_to_scale_high = np.asanyarray(profile_subset)
+                data_to_scale_low = np.asanyarray(profile_subset_low)
+                if hasattr(data_to_scale_high, 'filled'):
+                    data_to_scale_high = data_to_scale_high.filled(np.nan)
+                if hasattr(data_to_scale_low, 'filled'):
+                    data_to_scale_low = data_to_scale_low.filled(np.nan)
+
+                v_min = np.nanpercentile(data_to_scale_low, 1)
+                v_max = np.nanpercentile(data_to_scale_high, 99)
+                padding = (v_max - v_min) * 0.1 if v_max > v_min else 1e-6
+                ax.set_xlim(v_min - padding, v_max + padding)
+
+                # Remark the grid line at x=0 by making it thicker
+                ax.axvline(0, color='gray', linestyle='-', linewidth=1.5, alpha=0.8)
+
+            ax.legend(loc='upper right')
+            plt.tight_layout()
+
+            plt.savefig(out_file, dpi=300, bbox_inches='tight')
+            print(f"Saved L2 backscatter mean+-std ({log_label}) plot: {out_file}")
+            plt.close(fig)
+
+        # Separate figure for the standard error profile
+        fig_std, ax_std = plt.subplots(figsize=(8, 10))
+        ax_std.plot(std_profile, range_data, color=plot_color, linewidth=1.5, label=r'$1\ \sigma$ Std Error')
+        ax_std.set_xlabel('Aerosol Backscatter Std Error [1/m/sr]', fontsize=11, fontweight='bold')
+        ax_std.set_ylabel('Range [m]', fontsize=11, fontweight='bold')
+        ax_std.set_ylim(0, min(MAX_RANGE_M, np.max(range_data)))
+        std_title = f"Aerosol Backscatter Std Error @ {wl_str} nm - LR = {lr_val:g} sr\n{t_start_str} - {t_stop_str} UTC"
+        ax_std.set_title(std_title, fontsize=12, fontweight='bold')
+        ax_std.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
+
+        std_subset = std_profile[mask]
+        if std_subset.size > 0:
+            std_to_scale = np.asanyarray(std_subset)
+            if hasattr(std_to_scale, 'filled'):
+                std_to_scale = std_to_scale.filled(np.nan)
+            v_min = np.nanpercentile(std_to_scale, 1)
+            v_max = np.nanpercentile(std_to_scale, 99)
+            padding = (v_max - v_min) * 0.1 if v_max > v_min else 1e-6
+            x_min = max(0.0, v_min - padding) if v_min >= 0 else v_min - padding
+            ax_std.set_xlim(x_min, v_max + padding)
+            ax_std.axvline(0, color='gray', linestyle='-', linewidth=1.5, alpha=0.8)
+
+        ax_std.legend(loc='upper right')
+        plt.tight_layout()
+
+        out_file_std = Path(output_dir) / f"{date_prefix}_Aerosol_Backscatter_{wl_str}nm_LR{lr_str}_std_error.png"
+        plt.savefig(out_file_std, dpi=300, bbox_inches='tight')
+        print(f"Saved L2 backscatter std error plot: {out_file_std}")
+        plt.close(fig_std)
+
+
+# def plot_l2_std_err_lidar_signals_2d(dataset, output_dir):
+#     """Plot standard error of the L2 lidar signal from /L2_Data/Error_Data_Set/STD_Err_Lidar_Signals_L2."""
+#     if not check_group_exists(dataset, 'L2_Data'):
+#         return
+# 
+#     l2_group = dataset.groups['L2_Data']
+#     if not check_group_exists(l2_group, 'Error_Data_Set'):
+#         return
+# 
+#     err_group = l2_group.groups['Error_Data_Set']
+#     if not check_variable_exists(err_group, 'STD_Err_Lidar_Signals_L2'):
+#         return
+# 
+#     required_vars = ['Start_Time_AVG_L2', 'Stop_Time_AVG_L2', 'range']
+#     for v in required_vars:
+#         if not check_variable_exists(l2_group, v):
+#             return
+# 
+#     std_signal_data = err_group.variables['STD_Err_Lidar_Signals_L2'][:]
+#     start_times = l2_group.variables['Start_Time_AVG_L2'][:]
+#     stop_times = l2_group.variables['Stop_Time_AVG_L2'][:]
+#     range_data = l2_group.variables['range'][:]
+# 
+#     w_var = []
+#     if 'Wavelengths' in dataset.variables:
+#         w_var = dataset.variables['Wavelengths'][:]
+#     elif 'Wavelengths' in l2_group.variables:
+#         w_var = l2_group.variables['Wavelengths'][:]
+# 
+#     inverted_wls = set()
+#     if 'LIDAR_AERONET_synergy' in l2_group.groups:
+#         synergy_group = l2_group.groups['LIDAR_AERONET_synergy']
+#         backscatter_vars = [v for v in synergy_group.variables.keys() if v.startswith('Aerosol_Backscatter_') and v.endswith('_synergy')]
+#         for var_name in backscatter_vars:
+#             match = re.match(r'Aerosol_Backscatter_(\d+\.?\d*)nm_synergy', var_name)
+#             if match:
+#                 inverted_wls.add(float(match.group(1)))
+#     else:
+#         backscatter_vars = [v for v in l2_group.variables.keys() if v.startswith('Aerosol_Backscatter_') and v.endswith('_LR')]
+#         for var_name in backscatter_vars:
+#             match = re.match(r'Aerosol_Backscatter_(\d+\.?\d*)nm_LR', var_name)
+#             if match:
+#                 inverted_wls.add(float(match.group(1)))
+# 
+#     if not inverted_wls and hasattr(l2_group, 'indxChannel_for_Fernald_inv'):
+#         try:
+#             c = int(getattr(l2_group, 'indxChannel_for_Fernald_inv'))
+#             if c < len(w_var):
+#                 inverted_wls.add(float(w_var[c]))
+#         except (ValueError, TypeError):
+#             pass
+# 
+#     if not inverted_wls:
+#         return
+# 
+#     mid_idx = len(start_times) // 2
+#     plotted_channels = set()
+# 
+#     for wl_val in inverted_wls:
+#         channel_idx = None
+#         if hasattr(l2_group, 'indxChannel_for_Fernald_inv'):
+#             try:
+#                 c = int(getattr(l2_group, 'indxChannel_for_Fernald_inv'))
+#                 if c < len(w_var) and float(w_var[c]) == wl_val:
+#                     channel_idx = c
+#             except (ValueError, TypeError):
+#                 pass
+# 
+#         if channel_idx is None:
+#             for i, w in enumerate(w_var):
+#                 if float(w) == wl_val and i not in plotted_channels:
+#                     channel_idx = i
+#                     break
+# 
+#         if channel_idx is None:
+#             continue
+# 
+#         plotted_channels.add(channel_idx)
+# 
+#         if std_signal_data.ndim == 3:
+#             sliced_data = std_signal_data[:, channel_idx, :]
+#         else:
+#             sliced_data = std_signal_data
+# 
+#         profile_data = sliced_data[mid_idx, :]
+# 
+#         fig, ax = plt.subplots(figsize=(8, 10))
+#         wl_str = str(int(w_var[channel_idx])) if float(w_var[channel_idx]).is_integer() else str(w_var[channel_idx])
+#         plot_color = get_wavelength_color(wl_str)
+# 
+#         ax.plot(profile_data, range_data, color=plot_color, linewidth=1.5)
+# 
+#         ax.set_xlabel('Lidar Signal Std Error [Averaged ADC Counts / MHz]', fontsize=11, fontweight='bold')
+#         ax.set_ylabel('Range [m]', fontsize=11, fontweight='bold')
+#         ax.set_ylim(0, min(MAX_RANGE_M, np.max(range_data)))
+# 
+#         t_start_str = format_utc_time(start_times[mid_idx])
+#         t_stop_str = format_utc_time(stop_times[mid_idx])
+# 
+#         title = f"Lidar Signal Std Error @ {wl_str} nm\n{t_start_str} - {t_stop_str} UTC"
+#         ax.set_title(title, fontsize=12, fontweight='bold')
+# 
+#         ax.grid(True, which='both', linestyle='--', linewidth=0.5, alpha=0.5)
+# 
+#         mask = (range_data >= 0) & (range_data <= MAX_RANGE_M)
+#         profile_subset = profile_data[mask]
+#         if profile_subset.size > 0:
+#             data_to_scale = np.asanyarray(profile_subset)
+#             if hasattr(data_to_scale, 'filled'):
+#                 data_to_scale = data_to_scale.filled(np.nan)
+# 
+#             v_min = np.nanpercentile(data_to_scale, 1)
+#             v_max = np.nanpercentile(data_to_scale, 99)
+#             padding = (v_max - v_min) * 0.1 if v_max > v_min else 1e-6
+#             x_min = max(0.0, v_min - padding) if v_min >= 0 else v_min - padding
+#             ax.set_xlim(x_min, v_max + padding)
+# 
+#         plt.tight_layout()
+#         date_prefix = get_file_date_prefix(start_times[0])
+#         out_file = Path(output_dir) / f"{date_prefix}_STD_Err_Lidar_Signals_L2_{wl_str}nm_2D.png"
+#         plt.savefig(out_file, dpi=300, bbox_inches='tight')
+#         print(f"Saved L2 Lidar Signal Std Error 2D plot: {out_file}")
+#         plt.close(fig)
 
 
 def main():
@@ -1329,6 +1500,9 @@ def main():
 
             # 9. Aerosol Backscatter mean and +- 1 std error bar profile
             plot_aerosol_backscatter_mean_std_2d(dataset, output_path)
+
+            # 10. Lidar Signal Standard Error L2 2D profile
+            # plot_l2_std_err_lidar_signals_2d(dataset, output_path)
 
     except Exception as e:
         print(f"Error processing NetCDF file: {e}")

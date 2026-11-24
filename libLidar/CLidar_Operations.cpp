@@ -731,7 +731,6 @@ void CLidar_Operations::Get_PBL_Mask( double *pr2_i, strcGlobalParameters *glbPa
   int   nSteps   = glbParam->indxEndSig_ev_ch[glbParam->evSel][glbParam->chSel] - nWinSize +1 ;
   strcFitParam	fitParam  ; 
   double		*stdPr2	    		= (double*) new double  [nSteps] 	        ; for (int i = 0; i < nSteps; i++)  stdPr2[i] = DBL_MAX;
-  // double 		*prFit          = (double*) new double  [glbParam->nBins]	; memset( (double*)prFit, 0, sizeof(double)*glbParam->nBins ) ;
   memset( (double*)pr_misc, 0, sizeof(double)*glbParam->nBins) ;
 
   // FIND THE LOWEST MOLECULAR RANGES USING A WINDOWS OF nWinSize
@@ -751,8 +750,9 @@ void CLidar_Operations::Get_PBL_Mask( double *pr2_i, strcGlobalParameters *glbPa
   fitParam.indxInitFit = indxMin_Std+glbParam->indxInitSig ;
   fitParam.indxEndFit  = fitParam.indxInitFit + nWinSize   ;
   fitParam.nFit        = fitParam.indxEndFit  - fitParam.indxInitFit +1 ;
-  // memset( (double*)prFit, 0, sizeof(double)*glbParam->nBins ) ;
   memset( (double*)pr_misc, 0, sizeof(double)*glbParam->nBins ) ;
+
+  // printf( "\n ev: %d - Fitting lidar signal for PBL across the ranges: %lf - %lf\n", glbParam->evSel,(double)fitParam.indxInitFit, (double)fitParam.indxEndFit ) ;
 
   RayleighFit( (double*)&pr2_i[0], (double*)&dataMol->pr2Mol_avg[glbParam->indxCh_to_process][0], fitParam.indxInitFit+1, (strcFitParam*)&fitParam, (double*)pr_misc ) ;
 
