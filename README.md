@@ -752,11 +752,11 @@ The essential constants needed for applying the Fernald inversion are stored.
 # Using LPP in Windows 10/11 OS:
 In this section, you will find step-by-step instructions for using LPP on Windows 10/11.
 ## Step 1: Install Windows Subsystem for Linux (WSL)
-The easiest way to install it is via the Microsoft Play Store. Open it and search for the Ubuntu 22.04.5 LTS version. By typing “Ubuntu 22” in its search bar, you will see something like the next figure:
+The easiest way to install it is via the Microsoft Play Store. Open it and search "Ubuntu" in its search bar, you will see something like this:
 
-![Microsoft_Store_Ubuntu_22](./Docs/Figures/Microsoft_Store_Ubuntu_22.PNG "Microsoft_Store_Ubuntu_22")
+![Microsoft_Store_Ubuntu_22](./Docs/Figures/Microsoft_Store_Ubuntu.PNG "Microsoft_Store_Ubuntu_22")
 
-Select **Ubuntu 22.04.5 LTS** and then, on the next page, press the installation button.
+Just press the installation button and follow the instructions. Usually, you will have to restart your computer.
 This will create an Ubuntu environment inside the Windows OS, and you will be able to use all its capabilities like they were native. Once installed, you can check if there is a virtual partition visible in the Windows file explorer. It will show like in the next figure:
 
 ![WSL_en_Explorador](./Docs/Figures/WSL_en_Explorador.PNG "WSL_en_Explorador")
