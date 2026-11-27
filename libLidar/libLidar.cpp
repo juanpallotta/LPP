@@ -105,7 +105,7 @@ bool isFileInTimeRange ( char *fileName, time_t minTime_num, time_t maxTime_num,
 
 int findLastCharInString( char *strOrig, const char charToFind )
 {
-	int 	offsetLastChar 	  ;
+	int 	offsetLastChar = -1 ;
 
 	for( int i=0 ; i<=(int)strlen(strOrig) ; i++)
   	{

@@ -1237,30 +1237,30 @@ def plot_aerosol_backscatter_mean_std_2d(dataset, output_dir):
         lr_str = f"{lr_val:g}"
         date_prefix = get_file_date_prefix(start_times[0])
 
-        for use_errorbar in (False, True):
+        for use_errorbar in (False,):  # Set to (False, True) to also plot errorbars
             fig, ax = plt.subplots(figsize=(8, 10))
 
-            if use_errorbar:
-                step = max(1, int(np.sum(mask)) // 50)
-                ax.errorbar(
-                    mean_profile,
-                    range_data,
-                    xerr=std_profile,
-                    color=plot_color,
-                    ecolor='black',
-                    elinewidth=0.9,
-                    capsize=2,
-                    errorevery=step,
-                    linewidth=1.5,
-                    label=r'Mean $\pm 1\ \sigma$'
-                )
-                out_file = Path(output_dir) / f"{date_prefix}_Aerosol_Backscatter_{wl_str}nm_LR{lr_str}_with_errorbars.png"
-                log_label = "errorbars"
-            else:
-                ax.plot(mean_profile, range_data, color=plot_color, linewidth=1.5, label='Mean')
-                ax.fill_betweenx(range_data, lower_bound, upper_bound, color='gray', alpha=0.35, label=r'$\pm 1\ \sigma$')
-                out_file = Path(output_dir) / f"{date_prefix}_Aerosol_Backscatter_{wl_str}nm_LR{lr_str}_with_error.png"
-                log_label = "shaded"
+            # if use_errorbar:
+            #     step = max(1, int(np.sum(mask)) // 50)
+            #     ax.errorbar(
+            #         mean_profile,
+            #         range_data,
+            #         xerr=std_profile,
+            #         color=plot_color,
+            #         ecolor='black',
+            #         elinewidth=0.9,
+            #         capsize=2,
+            #         errorevery=step,
+            #         linewidth=1.5,
+            #         label=r'Mean $\pm 1\ \sigma$'
+            #     )
+            #     out_file = Path(output_dir) / f"{date_prefix}_Aerosol_Backscatter_{wl_str}nm_LR{lr_str}_with_errorbars.png"
+            #     log_label = "errorbars"
+            # else:
+            ax.plot(mean_profile, range_data, color=plot_color, linewidth=1.5, label='Mean')
+            ax.fill_betweenx(range_data, lower_bound, upper_bound, color='gray', alpha=0.35, label=r'$\pm 1\ \sigma$')
+            out_file = Path(output_dir) / f"{date_prefix}_Aerosol_Backscatter_{wl_str}nm_LR{lr_str}_with_error.png"
+            log_label = "shaded"
 
             ax.set_xlabel('Aerosol Backscatter profile +- 1 std [1/m/sr]', fontsize=11, fontweight='bold')
             ax.set_ylabel('Range [m]', fontsize=11, fontweight='bold')

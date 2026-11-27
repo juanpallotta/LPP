@@ -1,7 +1,7 @@
 BREW_PREFIX := $(shell command -v brew >/dev/null 2>&1 && brew --prefix || echo /usr)
 UNAME_S := $(shell uname -s)
 
-CXXFLAGS = -Wall -std=c++11
+CXXFLAGS = -Wall -O2 -std=c++11
 NETCDF_INC = -I$(BREW_PREFIX)/include
 ifeq ($(UNAME_S),Darwin)
 NETCDF_LIB = -L$(BREW_PREFIX)/lib -lnetcdf -lnetcdf-cxx4

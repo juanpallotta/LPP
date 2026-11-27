@@ -118,3 +118,4 @@ venv/
 LPP_L1/GetRadiosounding/venv/
 .gemini/
 agents/
+LPP_L0/lpp0_v0.cpp

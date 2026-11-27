@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <string>
+#include <vector>
 
 #define MAX_CH_LICEL	100 // == MAX CHANNELS
 #define MAX_CH 			3   // == MAX_TEL
@@ -503,6 +504,34 @@ struct strcLicelDataFile
 	// double 		*db_mV[MAX_CH] ;
 	double 		ScaleFactor_Cont ;
 	double 		ScaleFactor_Dig ;
+} ;
+
+/**
+ * @brief Contiguous 3D matrix backed by a flat std::vector<T> with (e, c, b) indexing.
+ */
+template <typename T>
+struct Matrix3D
+{
+	std::vector<T> buf ;
+	size_t nCh, nBins ;
+
+	Matrix3D( size_t ev = 0, size_t ch = 0, size_t bins = 0 )
+		: buf( ev * ch * bins, T() ), nCh( ch ), nBins( bins ) {}
+
+	inline T& operator()( size_t e, size_t c, size_t b )
+	{
+		return buf[(e * nCh + c) * nBins + b] ;
+	}
+	inline const T& operator()( size_t e, size_t c, size_t b ) const
+	{
+		return buf[(e * nCh + c) * nBins + b] ;
+	}
+
+	inline T* row( size_t e, size_t c )             { return &buf[(e * nCh + c) * nBins] ; }
+	inline const T* row( size_t e, size_t c ) const { return &buf[(e * nCh + c) * nBins] ; }
+
+	inline T* data()             { return buf.data() ; }
+	inline const T* data() const { return buf.data() ; }
 } ;
 
 #endif

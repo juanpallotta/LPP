@@ -33,18 +33,18 @@ void CLicel_DataFile_Handling::ReadLicel_Time_and_Coord( FILE *fid, strcGlobalPa
 		glbParam->pres_Pa_agl[glbParam->evSel] = (double)-999.0 ;
 
 	// StartDate = 05/08/2020
-	strncpy( &glbParam->StartDate[2], &glbParam->StartDate[3], 7 ) ; // 05/08/2020 --> 0508/2020
-	strncpy( &glbParam->StartDate[4], &glbParam->StartDate[5], 4 ) ; // 0508/2020  --> 05082020  
+	memmove( &glbParam->StartDate[2], &glbParam->StartDate[3], 7 ) ; // 05/08/2020 --> 0508/2020
+	memmove( &glbParam->StartDate[4], &glbParam->StartDate[5], 4 ) ; // 0508/2020  --> 05082020  
 	// StoptDate = 05/08/2020
-    strncpy( &glbParam->StopDate[2], &glbParam->StopDate[3], 7 ) ; // 05/08/2020 --> 0508/2020 
-	strncpy( &glbParam->StopDate[4], &glbParam->StopDate[5], 4 ) ; // 0508/2020  --> 05082020 
+	memmove( &glbParam->StopDate[2], &glbParam->StopDate[3], 7 ) ; // 05/08/2020 --> 0508/2020 
+	memmove( &glbParam->StopDate[4], &glbParam->StopDate[5], 4 ) ; // 0508/2020  --> 05082020 
 
 	// StartTime = 00:00:30
-	strncpy( (char*)&glbParam->StartTime[2], (char*)&glbParam->StartTime[3], 5 ) ; // 00:00:30 --> 0000:30
-	strncpy( (char*)&glbParam->StartTime[4], (char*)&glbParam->StartTime[5], 2 ) ; // 0000:30  --> 000030
+	memmove( &glbParam->StartTime[2], &glbParam->StartTime[3], 5 ) ; // 00:00:30 --> 0000:30
+	memmove( &glbParam->StartTime[4], &glbParam->StartTime[5], 2 ) ; // 0000:30  --> 000030
 	// StoptDate = 00:00:40
-	strncpy( (char*)&glbParam->StopTime[2], (char*)&glbParam->StopTime[3], 5 ) ; // 00:00:30 --> 0000:30
-	strncpy( (char*)&glbParam->StopTime[4], (char*)&glbParam->StopTime[5], 2 ) ; // 0000:30  --> 000030 
+	memmove( &glbParam->StopTime[2], &glbParam->StopTime[3], 5 ) ; // 00:00:30 --> 0000:30
+	memmove( &glbParam->StopTime[4], &glbParam->StopTime[5], 2 ) ; // 0000:30  --> 000030 
 
 		// printf("\nReadLicel_Time_and_Coord()") ;
 		// printf("\n glbParam->site: %s	lidarHeaderData.StartD: %s	lidarHeaderData.StartT: %s	\nlidarHeaderData.EndD: %s	lidarHeaderData.EndT: %s\n",
@@ -58,7 +58,8 @@ void CLicel_DataFile_Handling::read_Licel_Header_Line( FILE *fid, int header_lin
 	memset( strLine    , 0, sizeof(strLine    ) ) ;
 	memset( strLine_bkp, 0, sizeof(strLine_bkp) ) ;
 
-	fgets(strLine, sizeof(strLine), fid) ;
+	if ( fgets(strLine, sizeof(strLine), fid) == NULL )
+		strLine[0] = '\0' ;
 	indx_EL = strcspn(strLine, "\r\n") ; // indx_EL: index END LINE 
 	if (indx_EL >= 0) 
 		sprintf(&strLine[indx_EL], " \r\n") ; // FORMAT THE STRING WITH CARRIAGE RETURN AND LINE FEED
@@ -232,7 +233,8 @@ void CLicel_DataFile_Handling::read_Licel_Header_Line( FILE *fid, int header_lin
 					else if ( glbParam->DAQ_Type[c] ==1 )
 					 	glbParam->nPhotCh++ ; // CONTADOR DE CANALES DE FOTOCONTEO
 
-					fgets(strLine, sizeof(strLine), fid) ;
+					if ( fgets(strLine, sizeof(strLine), fid) == NULL )
+						strLine[0] = '\0' ;
 					indx_EL = strcspn(strLine, "\r\n") ;
 					if (indx_EL >= 0) 
 						sprintf(&strLine[indx_EL], " \r\n") ;
@@ -333,16 +335,19 @@ void CLicel_DataFile_Handling::ReadLicel_Data( char *lidarFile, strcGlobalParame
 		printf("\n Failed at opening the file %s \n", lidarFile) ;
 
 	ReadLicel_Time_and_Coord( (FILE*)fid, (strcGlobalParameters*)glbParam ) ;
-	fseek( (FILE*)fid, 0, SEEK_SET ) ;
 
 	char strLine[500] ;
-	for ( int l = 0; l < (3+glbParam->nCh+1) ; l++)	// READ TILL THE LIDAR DATA. +1 IS FOR THE EMPTY LINE BETWEEN THE HEADER AND THE LIDAR VECTORS
-			fgets( strLine, sizeof(strLine), fid ) ;
+	for ( int l = 0; l < (1+glbParam->nCh+1) ; l++)	// READ TILL THE LIDAR DATA (LINES 1-2 ALREADY READ). +1 IS FOR THE EMPTY LINE BETWEEN THE HEADER AND THE LIDAR VECTORS
+	{
+		if ( fgets( strLine, sizeof(strLine), fid ) == NULL )
+			break ;
+	}
 
 	// long int prev_offset = ftell(fid) ;
 	for ( int c=0 ; c<glbParam->nCh ; c++ )
 	{
-		fread( (int*)&dataFile->db_ADC[c][0], sizeof(int), glbParam->nBins_Ch[c], fid ) ;
+		if ( fread( (int*)&dataFile->db_ADC[c][0], sizeof(int), glbParam->nBins_Ch[c], fid ) != (size_t)glbParam->nBins_Ch[c] )
+			printf("\n Warning: incomplete read on channel %d in %s\n", c, lidarFile) ;
 			// if ( glbParam->evSel ==0 )
 			// {
 			// 	printf("\nch %d --> after read %d bins --> offset: %ld --> offset diff: %ld --> bins diff: %ld", 
@@ -384,6 +389,11 @@ int CLicel_DataFile_Handling::Read_Bkg_Data_Files( char *path_to_bkg_files, strc
 		struct dirent *dir;
 		// GET THE NUMBER OF FILES IN THE INPUT FOLDER
 		d = opendir( path_to_bkg_files ) ;
+		if ( d == nullptr )
+		{
+			printf("\n Could not open background folder: %s\n", path_to_bkg_files ) ;
+			return -1 ;
+		}
 		while ( (dir = readdir(d)) != NULL )
 		{ // GET THE NUMBER OF FILES INSIDE THE FOLDER
 			if ( ( dir->d_type == DT_REG ) && ( strcmp(dir->d_name, "..") !=0 ) && ( strcmp(dir->d_name, ".") !=0 ) && ( strcmp(dir->d_name, "log.txt") !=0 ) && ( strcmp(dir->d_name, "temp.dat") !=0 ) )
@@ -392,12 +402,13 @@ int CLicel_DataFile_Handling::Read_Bkg_Data_Files( char *path_to_bkg_files, strc
 
 		if ( nFilesInInputFolder ==0 )
 		{
+			closedir(d) ;
 			printf("\n There are not Licel files in the folder (see %s) \nBye...", glbParam->FILE_PARAMETERS ) ;
 			return -1 ;
 		}
 		rewinddir(d) ;
 		
-		string *bkg_files = (string*) new string[nFilesInInputFolder] ;
+		std::vector<string> bkg_files(nFilesInInputFolder) ;
 
 		int f=0 ;
 		printf("\n\tNumber of background files to average: %d\n", nFilesInInputFolder) ;
@@ -412,6 +423,7 @@ int CLicel_DataFile_Handling::Read_Bkg_Data_Files( char *path_to_bkg_files, strc
 				f++ ;
 			}
 		}
+		closedir(d) ;
 		strcGlobalParameters glbParam_bkg ;
 		sprintf( glbParam_bkg.inputDataFileFormat, "%s", glbParam->inputDataFileFormat ) ;
 		sprintf( glbParam_bkg.siteName			 , "%s", glbParam->siteName ) ;
@@ -424,21 +436,27 @@ int CLicel_DataFile_Handling::Read_Bkg_Data_Files( char *path_to_bkg_files, strc
 		f=0 ;
 		if ( ( glbParam_bkg.nCh == glbParam->nCh) && ( glbParam_bkg.nBins >= glbParam->nBins )  )
 		{
-			strcLidarDataFile	*dataFile    = (strcLidarDataFile*) new strcLidarDataFile[ glbParam_bkg.nEvents ] ;
-			GetMem_DataFile( (strcLidarDataFile*)dataFile, (strcGlobalParameters*)&glbParam_bkg ) ;
+			strcLidarDataFile dataFileSingle ;
+			int saved_bkg_nEvents = glbParam_bkg.nEvents ;
+			glbParam_bkg.nEvents = 1 ;
+			GetMem_DataFile( (strcLidarDataFile*)&dataFileSingle, (strcGlobalParameters*)&glbParam_bkg ) ;
+			glbParam_bkg.nEvents = saved_bkg_nEvents ;
 
 			for ( f=0 ; f <nFilesInInputFolder ; f++ )
 			{
 				// printf("\nbkg_files[%d].c_str() = %s", f, bkg_files[f].c_str() ) ;
 				glbParam->evSel = f;
-					ReadLicel_Data ( (char*)bkg_files[f].c_str(), (strcGlobalParameters*)&glbParam_bkg, (strcLidarDataFile*)&dataFile[f] ) ;
+					ReadLicel_Data ( (char*)bkg_files[f].c_str(), (strcGlobalParameters*)&glbParam_bkg, (strcLidarDataFile*)&dataFileSingle ) ;
 
 				for (int c=0 ; c <glbParam_bkg.nCh ; c++)
 				{
 					for (int i=0 ; i <glbParam->nBins; i++) // IT MUST BE glbParam, NOT glbParam_bkg
-						data_Bkg[c][i] = data_Bkg[c][i] + dataFile[f].db_ADC[c][i] ;
+						data_Bkg[c][i] = data_Bkg[c][i] + dataFileSingle.db_ADC[c][i] ;
 				}
 			}
+			for ( int c=0 ; c <glbParam_bkg.nCh ; c++ )
+				delete[] dataFileSingle.db_ADC[c] ;
+			delete[] dataFileSingle.db_ADC ;
 			for ( int c =0; c <glbParam_bkg.nCh ; c++)
 			{
 				for (int i =0; i <glbParam->nBins; i++) // IT MUST BE glbParam, NOT glbParam_bkg
