@@ -77,10 +77,10 @@ PATH_TO_LPP="${SCRIPT_DIR}/"
 print_info "LPP Root: $PATH_TO_LPP"
 
 # Find paths to modules with fallbacks/checks inside SCRIPT_DIR
-L0_SRC=$(find "$SCRIPT_DIR" -name lpp0.cpp -print | head -n 1)
-L1_SRC=$(find "$SCRIPT_DIR" -name lpp1.cpp -print | head -n 1)
-L2_SRC=$(find "$SCRIPT_DIR" -name lpp2.cpp -print | head -n 1)
-PLOT_SRC=$(find "$SCRIPT_DIR" -name plot_LPP.py -print | head -n 1)
+L0_SRC=$(find "$SCRIPT_DIR" -maxdepth 2 -name lpp0.cpp -print -quit)
+L1_SRC=$(find "$SCRIPT_DIR" -maxdepth 2 -name lpp1.cpp -print -quit)
+L2_SRC=$(find "$SCRIPT_DIR" -maxdepth 2 -name lpp2.cpp -print -quit)
+PLOT_SRC=$(find "$SCRIPT_DIR" -maxdepth 2 -name plot_LPP.py -print -quit)
 
 if [ -n "$L0_SRC" ]; then
     PATH_TO_L0="$(dirname "$(realpath "$L0_SRC")")/"
