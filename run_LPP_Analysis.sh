@@ -56,7 +56,7 @@ lower() {
 # --- 1. Sourcing Settings ---
 print_header "LPP RUN SETTINGS INITIALIZATION"
 
-SETTINGS_FILE="./Lidar_Configuration_Files/LPP_Run_Settings.sh"
+SETTINGS_FILE="./LPP_conf_files/LPP_Run_Settings.sh"
 if [ $# -gt 0 ]; then
     SETTINGS_FILE="$1"
 fi
@@ -77,9 +77,9 @@ PATH_TO_LPP="${SCRIPT_DIR}/"
 print_info "LPP Root: $PATH_TO_LPP"
 
 # Find paths to modules with fallbacks/checks inside SCRIPT_DIR
-L0_SRC=$(find "$SCRIPT_DIR" -maxdepth 2 -name lpp0.cpp -print -quit)
-L1_SRC=$(find "$SCRIPT_DIR" -maxdepth 2 -name lpp1.cpp -print -quit)
-L2_SRC=$(find "$SCRIPT_DIR" -maxdepth 2 -name lpp2.cpp -print -quit)
+L0_SRC=$(find "$SCRIPT_DIR" -maxdepth 3 -name lpp0.cpp -print -quit)
+L1_SRC=$(find "$SCRIPT_DIR" -maxdepth 3 -name lpp1.cpp -print -quit)
+L2_SRC=$(find "$SCRIPT_DIR" -maxdepth 3 -name lpp2.cpp -print -quit)
 PLOT_SRC=$(find "$SCRIPT_DIR" -maxdepth 2 -name plot_LPP.py -print -quit)
 
 if [ -n "$L0_SRC" ]; then
@@ -87,7 +87,7 @@ if [ -n "$L0_SRC" ]; then
     print_success "Found L0 module path: $PATH_TO_L0"
 else
     print_warn "Could not find lpp0.cpp. Defaulting L0 path to current dir."
-    PATH_TO_L0="./LPP_L0/"
+    PATH_TO_L0="./LPP_core/LPP_L0/"
 fi
 
 if [ -n "$L1_SRC" ]; then
@@ -95,7 +95,7 @@ if [ -n "$L1_SRC" ]; then
     print_success "Found L1 module path: $PATH_TO_L1"
 else
     print_warn "Could not find lpp1.cpp. Defaulting L1 path to current dir."
-    PATH_TO_L1="./LPP_L1/"
+    PATH_TO_L1="./LPP_core/LPP_L1/"
 fi
 
 if [ -n "$L2_SRC" ]; then
@@ -103,7 +103,7 @@ if [ -n "$L2_SRC" ]; then
     print_success "Found L2 module path: $PATH_TO_L2"
 else
     print_warn "Could not find lpp2.cpp. Defaulting L2 path to current dir."
-    PATH_TO_L2="./LPP_L2/"
+    PATH_TO_L2="./LPP_core/LPP_L2/"
 fi
 
 if [ -n "$PLOT_SRC" ]; then

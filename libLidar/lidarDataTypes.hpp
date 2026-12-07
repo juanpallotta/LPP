@@ -182,7 +182,7 @@ struct strcGlobalParameters
 	bool	is_Dark_Current_Loaded =false ;
 	bool	is_Ovlp_Data_Loaded  =false ;
 
-	float	std_factor_layer_mask	; // FOR LAYER MASK DETECTION, LOADED IN /Lidar_Configuration_Files/soft_coded_values.conf
+	float	std_factor_layer_mask	; // FOR LAYER MASK DETECTION, LOADED IN /LPP_conf_files/soft_coded_values.conf
 
 	int 	MonteCarlo_N_SigSet_Err	;
 

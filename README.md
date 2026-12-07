@@ -124,12 +124,12 @@ Start by downloading the repository from GitHub <https://www.github.com/juanpall
 * `/LPP_L0`: Folder with C/C++ sources code of the module `lpp0` for producing data level 0.
 * `/LPP_L1`: Folder with C/C++ sources code of the module `lpp1` for producing data level 1.
 * `/LPP_L2`: Folder with C/C++ sources code of the module `lpp2` for producing data level 2.
-* `/Lidar_Configuration_Files`: Folder containing different configuration files (`.conf`) for different sites (especially from Latinamerica). Also, the settings file for an automatic run (see later [section](#automatizing-lpp) about the LPP automation).
+* `/LPP_conf_files`: Folder containing different configuration files (`.conf`) for different sites (especially from Latinamerica). Also, the settings file for an automatic run (see later [section](#automatizing-lpp) about the LPP automation).
 * `LPP_Python_Plots`: Folder with Python codes for plotting all the data levels products.
 * `/signalsTest`: Lidar test files to test this code in Licel datafile format. You will find files from Buenos Aires, Argentina, Sao Paulo and Manaus, Brazil.
 * \`install_LPP_Dependencies.sh: Linux shell script to install the basic software/libraries needed to use LPP.
 * `/compileAll.sh`: Linux shell script to compile all the modules. Used with the parameter `clean`, all the compiled object files will be removed.
-* `/run_LPP_Analysis.sh`: Linux shell script to run the whole chain automatically. The main settings for an automatic run are configured in the setting file `/Lidar_Configuration_Files/LPP_Run_Settings.sh`. More about the automatization of all modules in [Automatizing LPP](#automatizing-lpp) section of this README file.
+* `/run_LPP_Analysis.sh`: Linux shell script to run the whole chain automatically. The main settings for an automatic run are configured in the setting file `/LPP_conf_files/LPP_Run_Settings.sh`. More about the automatization of all modules in [Automatizing LPP](#automatizing-lpp) section of this README file.
 * `README.md`: This file.
 
 # Setting up the code
@@ -185,7 +185,7 @@ At the moment, the compiler output may show some warnings during the compiling t
 
 ## Configuring and running LPP modules
 
-The behavior of each module is based on the parameters written in its configuration file, passed as the [third argument](#basic-concept-on-how-to-run-lpp-modules). A set of configuration files for different LALINET sites are contained in the `/Lidar_Configuration_Files/` folder of this repository. These are text-based files and contain all the variables needed for running all the LPP modules. Its syntax is very straightforward, having to follow only 4 main rules:
+The behavior of each module is based on the parameters written in its configuration file, passed as the [third argument](#basic-concept-on-how-to-run-lpp-modules). A set of configuration files for different LALINET sites are contained in the `/LPP_conf_files/` folder of this repository. These are text-based files and contain all the variables needed for running all the LPP modules. Its syntax is very straightforward, having to follow only 4 main rules:
 
 
 1. Comments are defined by "`#`" character. You are free to comment on anything to make the run more understandable for you. The configuration files included in this repository have many comments to explain each variable. <u>**IMPORTANT NOTE: Do not place a comment in the same line of the variable definition after the variable. Comments must be in separate lines of the variables.</u>**
@@ -213,7 +213,7 @@ This module is used to merge the raw lidar files located in a folder (passed as 
 An example of how to run this module using the sample signals included in this repository is shown below:
 
 ```
-./lpp0 /mnt/Disk-1_8TB/Brazil/SPU/20210730/ /mnt/Disk-1_8TB/Brazil/SPU/20210730/LPP_OUT/20210730_L0.nc /home/LidarAnalysisCode/LPP/Lidar_Configuration_Files/analysisParameters_Brazil.conf
+./lpp0 /mnt/Disk-1_8TB/Brazil/SPU/20210730/ /mnt/Disk-1_8TB/Brazil/SPU/20210730/LPP_OUT/20210730_L0.nc /home/LidarAnalysisCode/LPP/LPP_conf_files/analysisParameters_Brazil.conf
 ```
 
 Where:
@@ -221,7 +221,7 @@ Where:
 * Executable file `lpp0`: Executable file of the L0 module.
 * <u>Example of an absolute input path to the Licel files (`/mnt/Disk-1_8TB/Brazil/SPU/20210730/`)</u>: Absolute input folder path with the raw-lidar files in the Licel data format. Since Licel files have no defined extension, <u>**it is critical that nothing but raw lidar data files must be in this input folder**</u>.
 * <u>Example of an absolute output path to save the output NetCDF file (`/mnt/Disk-1_8TB/Brazil/SPU/20210730/LPP_OUT/20210730_L0.nc`)</u>: Absolute output path, <u>**including the file name**</u> of the output NetCDF file, in this example `20210730_L0.nc`. If the output file path contains subfolders, it will be generated automatically (in this example `/LPP_OUT/`).
-* <u>Example of an absolute path to the configuration file (`/home/LidarAnalysisCode/LPP/Lidar_Configuration_Files/analysisParameters_Brazil.conf`)</u>: Absolute path to the configuration file containing the variables needed for the merging.
+* <u>Example of an absolute path to the configuration file (`/home/LidarAnalysisCode/LPP/LPP_conf_files/analysisParameters_Brazil.conf`)</u>: Absolute path to the configuration file containing the variables needed for the merging.
 
 <!-- - `[Background_Noise_File]`: This fourth argument is optional and is the absolute path to the background noise file. This file is obtained by performing a regular measurement with the telescope fully covered. If this file is provided, the data will be added to the NetCDF file under the variable `Bkg_Noise`. If this file is not provided, a "-" character must be used as the fourth argument.
 
@@ -287,10 +287,10 @@ This module receives the NetCDF file produced by the previous module (`lpp0`) as
 An example of how to run this module can be:
 
 ```
-./lpp1 /mnt/Disk-1_8TB/Brazil/SPU/20210730/LPP_OUT/20210730_L0.nc /mnt/Disk-1_8TB/Brazil/SPU/20210730/LPP_OUT/20210730_L0_L1.nc /home/LidarAnalysisCode/LPP/Lidar_Configuration_Files/analysisParameters_Brazil.conf
+./lpp1 /mnt/Disk-1_8TB/Brazil/SPU/20210730/LPP_OUT/20210730_L0.nc /mnt/Disk-1_8TB/Brazil/SPU/20210730/LPP_OUT/20210730_L0_L1.nc /home/LidarAnalysisCode/LPP/LPP_conf_files/analysisParameters_Brazil.conf
 ```
 
-For standarization, it is suggested to use the same configuration file as in module L0 (in this example, `/home/LidarAnalysisCode/LPP/Lidar_Configuration_Files/analysisParameters_Brazil.conf`).
+For standarization, it is suggested to use the same configuration file as in module L0 (in this example, `/home/LidarAnalysisCode/LPP/LPP_conf_files/analysisParameters_Brazil.conf`).
 The sample files included in this repository use one configuration file for all the modules (in the examples shown in this documentation, this file is named `analysisParameters_Brazil.conf`).  
 An example of the settings variables for data level 1 contained in a configuration file are:
 
@@ -412,7 +412,7 @@ This module receives the NetCDF file produced by the previous module (`lpp1`) as
 An example of how to run this module can be:
 
 ```
-./lpp2 /mnt/Disk-1_8TB/Brazil/SPU/20210730/LPP_OUT/20210730_L0_L1.n /mnt/Disk-1_8TB/Brazil/SPU/20210730/LPP_OUT/20210730_L0_L1_L2.nc /home/LidarAnalysisCode/LPP/Lidar_Configuration_Files/analysisParameters_Brazil.conf
+./lpp2 /mnt/Disk-1_8TB/Brazil/SPU/20210730/LPP_OUT/20210730_L0_L1.n /mnt/Disk-1_8TB/Brazil/SPU/20210730/LPP_OUT/20210730_L0_L1_L2.nc /home/LidarAnalysisCode/LPP/LPP_conf_files/analysisParameters_Brazil.conf
 ```
 
 An example of the variables contained in the configuration file needed for data level 2 can be seen in the next code:
@@ -542,7 +542,7 @@ The values of the `LR` variable used by `lpp2` during the Fernald inversion depe
 
 # Automatizing LPP
 
-To run LPP modules automatically, there is a Linux script to do this task. Its name is `run_LPP_Analysis.sh`, and you can find it in the root folder of this repository. It uses a simple general configuration file located in the configuration folder: `/LPP/Lidar_Configuration_Files/LPP_Run_Settings.sh`.
+To run LPP modules automatically, there is a Linux script to do this task. Its name is `run_LPP_Analysis.sh`, and you can find it in the root folder of this repository. It uses a simple general configuration file located in the configuration folder: `/LPP/LPP_conf_files/LPP_Run_Settings.sh`.
 
 Using `run_LPP_Analysis.sh`, all the outputs and input paths and file names needed as arguments for every module are automatically generated. In this section, the rules used for automatic folder and filename generation are explained.
 
@@ -558,7 +558,7 @@ L2="yes"
 PATH_IN="/mnt/Disk-1_8TB/Brazil/SPU/20210730/"
 
 # CONFIGURATION FILES
-FILE_CONF="/home/LidarAnalysisCode/LPP/Lidar_Configuration_Files/analysisParameters_Brazil.conf"
+FILE_CONF="/home/LidarAnalysisCode/LPP/LPP_conf_files/analysisParameters_Brazil.conf"
 ```
 
 As can be seen, a few variables are needed to run LPP automatically. These are:
