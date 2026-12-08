@@ -16,13 +16,15 @@ echo ""
 
 sleep 1
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 echo ""
 echo ""
 echo ""
 echo ""
 echo "Building LPP L0..."
 echo ""
-cd ./LPP_L0/
+cd "${SCRIPT_DIR}/LPP_L0/"
 make -f makefile_lpp0 $1
 
 sleep 1

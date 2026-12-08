@@ -1,9 +1,12 @@
 #!/bin/bash
 
 # Create or fix virtual environment named "venv"
-if [ -d "venv" ] && [ ! -f "venv/bin/python3" ]; then
-    echo "Virtual environment 'venv' is broken. Recreating..."
-    rm -rf venv
+VENV_ABS_DIR="$(pwd)/venv"
+if [ -d "venv" ]; then
+    if [ ! -x "venv/bin/python3" ] || ! grep -q "VIRTUAL_ENV=${VENV_ABS_DIR}$" "venv/bin/activate" 2>/dev/null; then
+        echo "Virtual environment 'venv' is broken or was moved. Recreating..."
+        rm -rf venv
+    fi
 fi
 
 if [ ! -d "venv" ]; then
@@ -22,8 +25,8 @@ echo ""
 echo ""
 echo ""
 echo "Installing dependencies from requirements.txt..."
-pip install --upgrade pip
-pip install -r requirements.txt
+venv/bin/python3 -m pip install --upgrade pip
+venv/bin/python3 -m pip install -r requirements.txt
 
 echo "Installation complete."
 

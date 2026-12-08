@@ -137,8 +137,8 @@ for day_dir in "${PATH_IN%/}"/*/; do
         radio_file="$Path_To_Molecular_File"
     fi
     
-    # ── Update File 1: PATH_TO_LPP/LPP_conf_files/LPP_Run_Settings.sh ──
-    RUN_SETTINGS="${PATH_TO_LPP}/LPP_conf_files/LPP_Run_Settings.sh"
+    # ── Update File 1: PATH_TO_LPP/LPP_pipeline/LPP_Pipeline_Settings.sh ──
+    RUN_SETTINGS="${PATH_TO_LPP%/}/LPP_pipeline/LPP_Pipeline_Settings.sh"
     if [ ! -f "$RUN_SETTINGS" ]; then
         echo -e "${RED}${BOLD}ERROR:${NC} Run settings file not found at ${YELLOW}$RUN_SETTINGS${NC}"
         exit 1
@@ -188,7 +188,7 @@ for day_dir in "${PATH_IN%/}"/*/; do
     # ── Execute LPP ──
     echo -e "${BLUE}Executing LPP analysis...${NC}"
     LPP_LOG="${SCRIPT_DIR}/lpp_run.log"
-    (cd "$PATH_TO_LPP" && ./run_LPP_Analysis.sh) 2>&1 | tee "$LPP_LOG"
+    (cd "$PATH_TO_LPP" && ./LPP_pipeline/run_LPP_Pipeline.sh) 2>&1 | tee "$LPP_LOG"
     lpp_exit_status=${PIPESTATUS[0]}
     
     # ── Move and rename LPP_OUT if it exists ──
@@ -209,7 +209,7 @@ for day_dir in "${PATH_IN%/}"/*/; do
 
     if [ $lpp_exit_status -ne 0 ]; then
         success=false
-        error_reason="run_LPP_Analysis.sh exited with non-zero status ($lpp_exit_status)."
+        error_reason="run_LPP_Pipeline.sh exited with non-zero status ($lpp_exit_status)."
     elif [ ! -d "$TARGET_DIR" ]; then
         success=false
         error_reason="Expected LPP_OUT folder was not created/moved."

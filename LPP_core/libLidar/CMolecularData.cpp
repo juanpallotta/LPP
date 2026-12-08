@@ -118,8 +118,8 @@ void CMolecularData::Get_Radiosonde( strcGlobalParameters *glbParam )
 		strcpy(script_path, "./GetRadiosounding/get_UWyoming_snd.py") ;
 	} else 
 	{
-		strcpy(python_path, "./LPP_L1/GetRadiosounding/venv/bin/python") ;
-		strcpy(script_path, "./LPP_L1/GetRadiosounding/get_UWyoming_snd.py") ;
+		strcpy(python_path, "./LPP_core/LPP_L1/GetRadiosounding/venv/bin/python") ;
+		strcpy(script_path, "./LPP_core/LPP_L1/GetRadiosounding/get_UWyoming_snd.py") ;
 	}
 
 	char cmd[4096] ;
@@ -172,7 +172,7 @@ void CMolecularData::Get_Radiosonde( strcGlobalParameters *glbParam )
 			fclose(f_def_test) ;
 			strcpy(default_file, "./MolData/US-StdA_DB_m_K_Pa_60km.csv") ;
 		} else 
-			strcpy(default_file, "./LPP_L1/MolData/US-StdA_DB_m_K_Pa_60km.csv") ;
+			strcpy(default_file, "./LPP_core/LPP_L1/MolData/US-StdA_DB_m_K_Pa_60km.csv") ;
 		printf("\n\033[35mWarning: Radiosonde download failed or no file saved. Falling back to default US Standard Atmosphere file: %s\033[0m\n", default_file) ;
 		resolvedRadFilePath = default_file ;
 	}
@@ -198,7 +198,7 @@ void CMolecularData::Get_Mol_Data_L1( strcGlobalParameters *glbParam )
 				strcpy(radHeaderFile, "./radiosonde_header.txt") ;
 			} 
 			else 
-				strcpy(radHeaderFile, "./LPP_L1/radiosonde_header.txt") ;
+				strcpy(radHeaderFile, "./LPP_core/LPP_L1/radiosonde_header.txt") ;
 
 			FILE *f_rad_hdr = fopen(radHeaderFile, "w") ;
 			if (f_rad_hdr == NULL)

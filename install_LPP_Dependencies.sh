@@ -43,7 +43,15 @@ echo "System dependencies installed successfully."
 
 # 2. Handle Python dependencies using a Virtual Environment
 # This is crucial for newer Linux versions and macOS that block global pip installs
-ENV_DIR="lidar_env"
+ENV_DIR="LPP_core/lidar_env"
+ENV_ABS_DIR="$(pwd)/${ENV_DIR}"
+
+if [ -d "$ENV_DIR" ]; then
+    if [ ! -x "$ENV_DIR/bin/python3" ] || ! grep -q "VIRTUAL_ENV=${ENV_ABS_DIR}$" "$ENV_DIR/bin/activate" 2>/dev/null; then
+        echo "Virtual environment in ./$ENV_DIR is broken or was moved. Recreating..."
+        rm -rf "$ENV_DIR"
+    fi
+fi
 
 if [ ! -d "$ENV_DIR" ]; then
     echo "Creating Python virtual environment in ./$ENV_DIR..."
@@ -55,14 +63,14 @@ source "$ENV_DIR/bin/activate"
 
 echo "Installing Python dependencies..."
 # Upgrade pip inside the virtual environment
-pip install --upgrade pip
+"$ENV_DIR/bin/python3" -m pip install --upgrade pip
 
 # Install all python packages in one go
-pip install wget netCDF4 matplotlib scipy numpy pandas sounderpy cdsapi
+"$ENV_DIR/bin/python3" -m pip install wget netCDF4 matplotlib scipy numpy pandas sounderpy cdsapi
 
 # 3. Install dependencies for the radiosounding downloader
 echo "Installing dependencies for the radiosounding downloader..."
-pushd LPP_L1/GetRadiosounding > /dev/null
+pushd LPP_core/LPP_L1/GetRadiosounding > /dev/null
 chmod +x install_rad_wyoming.sh
 ./install_rad_wyoming.sh
 popd > /dev/null

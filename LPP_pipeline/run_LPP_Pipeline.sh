@@ -56,7 +56,11 @@ lower() {
 # --- 1. Sourcing Settings ---
 print_header "LPP RUN SETTINGS INITIALIZATION"
 
-SETTINGS_FILE="./LPP_conf_files/LPP_Run_Settings.sh"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LPP_ROOT="$(dirname "$SCRIPT_DIR")"
+LPP_CORE="${LPP_ROOT}/LPP_core"
+
+SETTINGS_FILE="${SCRIPT_DIR}/LPP_Pipeline_Settings.sh"
 if [ $# -gt 0 ]; then
     SETTINGS_FILE="$1"
 fi
@@ -72,53 +76,52 @@ fi
 # --- 2. Getting Absolute Paths to Modules ---
 print_section "Locating LPP Executable Modules..."
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PATH_TO_LPP="${SCRIPT_DIR}/"
+PATH_TO_LPP="${LPP_ROOT}/"
 print_info "LPP Root: $PATH_TO_LPP"
 
-# Find paths to modules with fallbacks/checks inside SCRIPT_DIR
-L0_SRC=$(find "$SCRIPT_DIR" -maxdepth 3 -name lpp0.cpp -print -quit)
-L1_SRC=$(find "$SCRIPT_DIR" -maxdepth 3 -name lpp1.cpp -print -quit)
-L2_SRC=$(find "$SCRIPT_DIR" -maxdepth 3 -name lpp2.cpp -print -quit)
-PLOT_SRC=$(find "$SCRIPT_DIR" -maxdepth 2 -name plot_LPP.py -print -quit)
+# Find paths to modules with fallbacks/checks inside LPP_CORE and LPP_ROOT
+L0_SRC=$(find "$LPP_CORE" -maxdepth 2 -name lpp0.cpp -print -quit)
+L1_SRC=$(find "$LPP_CORE" -maxdepth 2 -name lpp1.cpp -print -quit)
+L2_SRC=$(find "$LPP_CORE" -maxdepth 2 -name lpp2.cpp -print -quit)
+PLOT_SRC=$(find "$LPP_ROOT" -maxdepth 2 -name plot_LPP.py -print -quit)
 
 if [ -n "$L0_SRC" ]; then
     PATH_TO_L0="$(dirname "$(realpath "$L0_SRC")")/"
     print_success "Found L0 module path: $PATH_TO_L0"
 else
-    print_warn "Could not find lpp0.cpp. Defaulting L0 path to current dir."
-    PATH_TO_L0="./LPP_core/LPP_L0/"
+    print_warn "Could not find lpp0.cpp. Defaulting L0 path to LPP_core/LPP_L0."
+    PATH_TO_L0="${LPP_CORE}/LPP_L0/"
 fi
 
 if [ -n "$L1_SRC" ]; then
     PATH_TO_L1="$(dirname "$(realpath "$L1_SRC")")/"
     print_success "Found L1 module path: $PATH_TO_L1"
 else
-    print_warn "Could not find lpp1.cpp. Defaulting L1 path to current dir."
-    PATH_TO_L1="./LPP_core/LPP_L1/"
+    print_warn "Could not find lpp1.cpp. Defaulting L1 path to LPP_core/LPP_L1."
+    PATH_TO_L1="${LPP_CORE}/LPP_L1/"
 fi
 
 if [ -n "$L2_SRC" ]; then
     PATH_TO_L2="$(dirname "$(realpath "$L2_SRC")")/"
     print_success "Found L2 module path: $PATH_TO_L2"
 else
-    print_warn "Could not find lpp2.cpp. Defaulting L2 path to current dir."
-    PATH_TO_L2="./LPP_core/LPP_L2/"
+    print_warn "Could not find lpp2.cpp. Defaulting L2 path to LPP_core/LPP_L2."
+    PATH_TO_L2="${LPP_CORE}/LPP_L2/"
 fi
 
 if [ -n "$PLOT_SRC" ]; then
     PATH_TO_LPP_PLOT="$(dirname "$(realpath "$PLOT_SRC")")/"
     print_success "Found Python Plot module path: $PATH_TO_LPP_PLOT"
 else
-    print_warn "Could not find plot_LPP.py. Defaulting Plot path to LPP_Python_Plots."
-    PATH_TO_LPP_PLOT="./LPP_Python_Plots/"
+    print_warn "Could not find plot_LPP.py. Defaulting Plot path to LPP_plots."
+    PATH_TO_LPP_PLOT="${LPP_ROOT}/LPP_plots/"
 fi
 
 # --- 3. Python Virtualenv Detection ---
 print_section "Detecting Python environment..."
 PYTHON_CMD="python3"
-if [ -x "${PATH_TO_LPP}lidar_env/bin/python3" ]; then
-    PYTHON_CMD="${PATH_TO_LPP}lidar_env/bin/python3"
+if [ -x "${LPP_CORE}/lidar_env/bin/python3" ]; then
+    PYTHON_CMD="${LPP_CORE}/lidar_env/bin/python3"
     print_success "Using LPP Virtualenv: $PYTHON_CMD"
 elif [ -x "./lidar_env/bin/python3" ]; then
     PYTHON_CMD="./lidar_env/bin/python3"

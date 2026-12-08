@@ -1225,7 +1225,7 @@ void CNetCDF_Lidar::Save_LALINET_NCDF_PDL1( char *Path_File_Out, strcGlobalParam
                 candidate_paths[num_candidates++] = exe_dir + "/radiosonde_header.txt";
             }
             candidate_paths[num_candidates++] = "./radiosonde_header.txt";
-            candidate_paths[num_candidates++] = "./LPP_L1/radiosonde_header.txt";
+            candidate_paths[num_candidates++] = "./LPP_core/LPP_L1/radiosonde_header.txt";
             candidate_paths[num_candidates++] = "../LPP_L1/radiosonde_header.txt";
             candidate_paths[num_candidates++] = std::string(Path_File_Out) + "_radiosonde_header.txt";
 
