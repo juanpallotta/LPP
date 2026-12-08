@@ -123,3 +123,6 @@ LPP_live/agent_skills_prompts.md
 LPP_bulk/prompt_bulk_lpp.md
 LPP_bulk/stats_LPP/prompt_stats_lpp.md
 .debris/
+compile_commands.json
+windows_keybindings.json
+.megaignore
