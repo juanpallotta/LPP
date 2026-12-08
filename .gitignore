@@ -120,3 +120,4 @@ LPP_L1/GetRadiosounding/venv/
 agents/
 LPP_L0/lpp0_v0.cpp
 LPP_live/agent_skills_prompts.md
+LPP_bulk/prompt_bulk_lpp.md
