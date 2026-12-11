@@ -181,6 +181,34 @@ def get_stations_sorted_by_distance(lat_target, lon_target, dat_file_path, max_d
     stations_list.sort(key=lambda x: x['distance'])
     return stations_list
 
+def write_radiosonde_header(stat, curr_info, curr_dt, date_label, snd_header_lines, wy_name=''):
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    lpp_l1_dir = os.path.dirname(script_dir)
+    header_file_path = os.path.join(lpp_l1_dir, "radiosonde_header.txt")
+    try:
+        st_name = curr_info.get('name') if curr_info.get('name') != 'Unknown' else (wy_name or stat)
+        st_desc = curr_info.get('description') if curr_info.get('description') != 'Unknown' else (wy_name or stat)
+
+        with open(header_file_path, 'w') as hf:
+            hf.write("Downloaded from the Wyoming database, https://weather.uwyo.edu/upperair/sounding.shtml\n")
+            hf.write(f"Date of the radiosonde: {curr_dt.strftime('%Y-%m-%d %H:%M:%S UTC')} ({date_label})\n")
+            hf.write(f"Station code (wmoid): {curr_info.get('wmoid', stat)}\n")
+            hf.write(f"Station name: {st_name}\n")
+            hf.write(f"Station description: {st_desc}\n")
+            if curr_info.get('lat') is not None and curr_info.get('lon') is not None:
+                hf.write(f"Coordinates of the radiosonde station: Latitude {curr_info['lat']:.4f}, Longitude {curr_info['lon']:.4f}\n")
+            else:
+                hf.write("Coordinates of the radiosonde station: N/A\n")
+            if curr_info.get('distance') is not None:
+                hf.write(f"Distance to the lidar: {curr_info['distance']:.2f} km\n")
+            else:
+                hf.write("Distance to the lidar: N/A\n")
+            for h_line in snd_header_lines:
+                hf.write(f"{h_line}\n")
+        print(f"Header saved: {header_file_path}")
+    except Exception as e:
+        print_warning(f"Warning: Could not save radiosonde header file: {e}")
+
 def download_for_stations(stations, years, months, idates, edates, output_dir, station_info=None, lidar_coords=None):
     iurl = "https://weather.arcc.uwyo.edu/wsgi/sounding?"
     downloaded_files = []
@@ -216,6 +244,21 @@ def download_for_stations(stations, years, months, idates, edates, output_dir, s
             target_dts = sorted(list(set(target_dts)))
 
             for curr_dt in target_dts:
+                expected_filename = f"rad_{stat}_{curr_dt.strftime('%Y%m%d%H')}.csv"
+                expected_output = os.path.join(output_dir, expected_filename)
+                if os.path.isfile(expected_output) and os.path.getsize(expected_output) > 0:
+                    print_success(f"  Already downloaded: '{expected_output}' (skipping download)")
+                    print_success(f"Successfully wrote '{expected_output}' !!")
+                    downloaded_files.append(expected_output)
+                    write_radiosonde_header(
+                        stat,
+                        curr_info,
+                        curr_dt,
+                        curr_dt.strftime('%HZ %d %b %Y'),
+                        ["Cached local radiosonde file used (skipping server download)."]
+                    )
+                    continue
+
                 dt_str = curr_dt.strftime("%Y-%m-%d %H:00:00")
                 dt_encoded = urllib.parse.quote(dt_str)
                 url = f"{iurl}datetime={dt_encoded}&id={stat}&src=UNKNOWN&type=TEXT:LIST"
@@ -300,34 +343,8 @@ def download_for_stations(stations, years, months, idates, edates, output_dir, s
                         if not snd_header_lines:
                             snd_header_lines = [l for l in raw_text[:5] if l.strip()]
 
-                        script_dir = os.path.dirname(os.path.abspath(__file__))
-                        lpp_l1_dir = os.path.dirname(script_dir)
-                        header_file_path = os.path.join(lpp_l1_dir, "radiosonde_header.txt")
-                        try:
-                            # Extract station name from Wyoming header if not available
-                            wy_name = snd_h1[0].replace(stat, '').replace('Observations', '').replace('Observation', '').strip()
-                            st_name = curr_info.get('name') if curr_info.get('name') != 'Unknown' else (wy_name or stat)
-                            st_desc = curr_info.get('description') if curr_info.get('description') != 'Unknown' else (wy_name or stat)
-
-                            with open(header_file_path, 'w') as hf:
-                                hf.write("Downloaded from the Wyoming database, https://weather.uwyo.edu/upperair/sounding.shtml\n")
-                                hf.write(f"Date of the radiosonde: {curr_dt.strftime('%Y-%m-%d %H:%M:%S UTC')} ({snd_h1[1].strip()})\n")
-                                hf.write(f"Station code (wmoid): {curr_info.get('wmoid', stat)}\n")
-                                hf.write(f"Station name: {st_name}\n")
-                                hf.write(f"Station description: {st_desc}\n")
-                                if curr_info.get('lat') is not None and curr_info.get('lon') is not None:
-                                    hf.write(f"Coordinates of the radiosonde station: Latitude {curr_info['lat']:.4f}, Longitude {curr_info['lon']:.4f}\n")
-                                else:
-                                    hf.write("Coordinates of the radiosonde station: N/A\n")
-                                if curr_info.get('distance') is not None:
-                                    hf.write(f"Distance to the lidar: {curr_info['distance']:.2f} km\n")
-                                else:
-                                    hf.write("Distance to the lidar: N/A\n")
-                                for h_line in snd_header_lines:
-                                    hf.write(f"{h_line}\n")
-                            print(f"Header saved: {header_file_path}")
-                        except Exception as e:
-                            print_warning(f"Warning: Could not save radiosonde header file: {e}")
+                        wy_name = snd_h1[0].replace(stat, '').replace('Observations', '').replace('Observation', '').strip()
+                        write_radiosonde_header(stat, curr_info, curr_dt, snd_h1[1].strip(), snd_header_lines, wy_name=wy_name)
                 except Exception as e:
                     print_error(f"Error parsing sounding for station {stat} at {dt_str}: {e}")
     return downloaded_files

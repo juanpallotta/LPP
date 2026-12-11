@@ -50,6 +50,7 @@
 # Credits & contributions
 The following people have contributed to the LPP project in various roles:
 <u>**Juan Pallotta:**</u> Software development, methods, and algorithms. LPP tester and bug solver.\
+<u>**Kenzo Yoshihara:**</u> LPP developer, tester & bug solver.\
 <u>**Silvania Alves De Carvalho:**</u> LPP tester and bug solver. Comparison of LPP results against other platforms.\
 <u>**Henrique Barbosa:**</u> Methods, algorithms and research supervisor. Dataset used for the testing.\
 <u>**Joaquin Medina Puntero:**</u> Software development for automatic molecular profiles downloader. LPP tester and bug solver.\
@@ -60,7 +61,6 @@ The following people have contributed to the LPP project in various roles:
 <u>**Diego Arias:**</u> Methods and algorithms.\
 <u>**Elena Montilla:**</u> LPP tester & bug solver.\
 <u>**Ricardo Forno:**</u> LPP tester & bug solver.\
-<u>**Kenzo Yoshihara:**</u> LPP tester & bug solver.\
 <u>**Alexandre Cacheffo:**</u> Reviewers for the research paper.  
 <u>**Eduardo Landulfo:**</u> Reviewers for the research paper.  
 
@@ -68,16 +68,16 @@ The following people have contributed to the LPP project in various roles:
 
 The LPP is a collection of tools developed in C/C++ and Linux script, planned to handle all the steps of lidar analysis. In the present version of LPP, only elastic lidar signals are analyzed, but it is planned to manage depolarization and Raman signals in the future.  
 LPP is comprised of 3 main modules: `lpp0`, `lpp1`, and `lpp2`, each one producing a different data level. The first module converts the raw lidar data files into a single NetCDF file, including detailed information about the instrument and acquisition setup (product data level 0 or L0 in short). The produced NetCDF file is then processed by the next module which applies the necessary corrections to the raw lidar signals and computes the layer-mask (product data level 1 or L1). The final step is the elastic retrieval of aerosol parameters (product data level 2 or L2), and for this first release of LPP, only elastic lidar signals are processed.  
-The development of LPP is based on the existing analysis routines developed by individual LALINET groups and hence takes advantage of previous efforts for algorithm comparison within the scope of the LALINET network. The code presented in this repository was tested on Linux Ubuntu 22.04.5 LTS and GCC 11.4.0.
+The development of LPP is based on the existing analysis routines developed by individual LALINET groups and hence takes advantage of previous efforts for algorithm comparison within the scope of the LALINET network. The code presented in this repository was tested on Linux Ubuntu 24.04.5 LTS and GCC 13.3.0.
 
 # Overall concept of the LPP tools
 
-The Lidar Processing Pipeline (LPP) is formed by 3 completely independent modules, which communicate with each other using NetCDF files. Each one of these modules can be executed in a Linux command line following the basic rules described in this document.  
+The Lidar Processing Pipeline (LPP) is formed by 3 completely independent modules, which communicate with each other using NetCDF files. Each one of these modules can be executed independently in a Linux command line following the basic rules described in this document. These 3 modules are part of the **LPP core** located in the folder `/LPP_core` of this repository.
 These modules are:
 
-* `lpp0`: Transforms all the raw lidar data files used for the run into a single NetCDF file. This output NetCDF file will contain the raw lidar signals and global information about the measurement. This output is the L0 data level of LPP.
-* `lpp1`: Receive the NetCDF file produced by `lpp0` and produce a new NetCDF defined as data level 1 (L1). This L1 file contains the same information as the data level L0 and adds L1 products. These new data include corrected lidar files (like laser offset, bias correction, etc.), the layer-mask, temperature and pressure profiles, etc. Also, all the parameters used to produce this output are stored.
-* `lpp2`: Receive the NetCDF file produced by `lpp1` and produce a new NetCDF file defined as data level 2 (L2). This L2 file contains the same data as L0 and L1, adding the optical retrieval from one selected elastic channel. Also, all the parameters used to produce this output are stored.
+* `lpp0`: Transforms all the raw lidar data files used for the run into a single NetCDF file. This output NetCDF file will contain the raw lidar signals and global information about the measurement. The sources files are located in the folder `LPP_core/LPP_L0` of this repository. This output is the L0 data level of LPP.
+* `lpp1`: Receive the NetCDF file produced by `lpp0` and produce a new NetCDF defined as data level 1 (L1). The sources files are located in the folder `LPP_core/LPP_L1` of this repository. This L1 file contains the same information as the data level L0 and adds L1 products. These new data include corrected lidar files (like laser offset, bias correction, etc.), the layer-mask, temperature and pressure profiles, etc. Also, all the parameters used to produce this output are stored.
+* `lpp2`: Receive the NetCDF file produced by `lpp1` and produce a new NetCDF file defined as data level 2 (L2). The sources files are located in the folder `LPP_core/LPP_L2` of this repository. This L2 file contains the same data as L0 and L1, adding the optical retrieval from one selected elastic channel. Also, all the parameters used to produce this output are stored.
 
 The output files produced in stages 1 and 2 contain all the information of the previous stage. The new file generated in each module adds the new information of the stage under analysis in a NetCDF's sub-group called **L*x*_Data**, where **x** is the data level number.
 
