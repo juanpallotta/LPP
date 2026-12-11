@@ -129,7 +129,7 @@ Start by downloading the repository from GitHub <https://www.github.com/juanpall
 * `/signalsTest`: Lidar test files to test this code in Licel datafile format. You will find files from Buenos Aires, Argentina, Sao Paulo and Manaus, Brazil.
 * \`install_LPP_Dependencies.sh: Linux shell script to install the basic software/libraries needed to use LPP.
 * `/compileAll.sh`: Linux shell script to compile all the modules. Used with the parameter `clean`, all the compiled object files will be removed.
-* `/run_LPP_Pipeline.sh`: Linux shell script to run the whole chain automatically. The main settings for an automatic run are configured in the setting file `/LPP_conf_files/LPP_Pipeline_Settings.sh`. More about the automatization of all modules in [Automatizing LPP](#automatizing-lpp) section of this README file.
+* `/run_LPP_Pipeline.sh`: Linux shell script to run the whole chain automatically. The main settings for an automatic run are configured in the setting file `/LPP_conf_files/LPP_Pipeline_Settings.conf`. More about the automatization of all modules in [Automatizing LPP](#automatizing-lpp) section of this README file.
 * `README.md`: This file.
 
 # Setting up the code
@@ -542,7 +542,7 @@ The values of the `LR` variable used by `lpp2` during the Fernald inversion depe
 
 # Automatizing LPP
 
-To run LPP modules automatically, there is a Linux script to do this task. Its name is `run_LPP_Pipeline.sh`, and you can find it in the root folder of this repository. It uses a simple general configuration file located in the configuration folder: `/LPP/LPP_conf_files/LPP_Pipeline_Settings.sh`.
+To run LPP modules automatically, there is a Linux script to do this task. Its name is `run_LPP_Pipeline.sh`, and you can find it in the root folder of this repository. It uses a simple general configuration file located in the configuration folder: `/LPP/LPP_conf_files/LPP_Pipeline_Settings.conf`.
 
 Using `run_LPP_Pipeline.sh`, all the outputs and input paths and file names needed as arguments for every module are automatically generated. In this section, the rules used for automatic folder and filename generation are explained.
 
@@ -617,7 +617,7 @@ channels
 range
 ```
 
-The length of the `time` dimension is equal to the number of raw lidar signals stored in the variable `Raw_Lidar_Data`. The lenght of this dimmensions is not necessarily the same of the number of files of the input folder (variable name `PATH_IN` in `LPP_Pipeline_Settings.sh` or the first argument passed to `lpp0`). This is because it is possible to set the time range of analysis in the configuration file of this module (variables `minTime`, `maxTime`).
+The length of the `time` dimension is equal to the number of raw lidar signals stored in the variable `Raw_Lidar_Data`. The lenght of this dimmensions is not necessarily the same of the number of files of the input folder (variable name `PATH_IN` in `LPP_Pipeline_Settings.conf` or the first argument passed to `lpp0`). This is because it is possible to set the time range of analysis in the configuration file of this module (variables `minTime`, `maxTime`).
 
 
 `channels` store the number of channels saved in the file. The length of this dimension is the number of channels contained in the raw lidar files inputs. <u>**Important Note:</u> all the lidar files stored in the input folder must have the same number of channels.** `lpp0` considers that all the files contained in the input folder passed as first argument have the same hardware features. If some changes in the hardware are made during a measurement, please, save them in another folder and analyze them in another run.
