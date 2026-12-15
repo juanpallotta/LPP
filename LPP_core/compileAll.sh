@@ -24,7 +24,7 @@ echo ""
 echo ""
 echo "Building LPP L0..."
 echo ""
-cd "${SCRIPT_DIR}/LPP_core/LPP_L0/" || exit 1
+cd "${SCRIPT_DIR}/LPP_L0/" || exit 1
 make -f makefile_lpp0 $1
 
 sleep 1
@@ -35,7 +35,7 @@ echo ""
 echo ""
 echo "Building LPP L1..."
 echo ""
-cd "${SCRIPT_DIR}/LPP_core/LPP_L1/" || exit 1
+cd "${SCRIPT_DIR}/LPP_L1/" || exit 1
 make -f makefile_lpp1 $1
 
 sleep 1
@@ -56,7 +56,7 @@ echo ""
 echo ""
 echo "Building LPP L2..."
 echo ""
-cd "${SCRIPT_DIR}/LPP_core/LPP_L2/" || exit 1
+cd "${SCRIPT_DIR}/LPP_L2/" || exit 1
 make -f makefile_lpp2 $1
 
 echo ""

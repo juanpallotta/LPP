@@ -12,8 +12,9 @@
   - [Basic concept on how to run LPP modules](#basic-concept-on-how-to-run-lpp-modules)
 - [Installation](#installation)
 - [Setting up the code](#setting-up-the-code)
-  - [Installing dependencies](#installing-dependencies)
-  - [Building the code](#building-the-code)
+  - [Installing LPP](#installing-lpp)
+    - [Installing dependencies](#installing-dependencies)
+    - [Building the code](#building-the-code)
   - [Configuring and running LPP core modules](#configuring-and-running-lpp-core-modules)
 - [Product Data Level 0 Module: Converting raw lidar files in a single NetCDF file](#product-data-level-0-module-converting-raw-lidar-files-in-a-single-netcdf-file)
 - [Product Data Level 1 Module: Lidar signals corrections and layer-mask](#product-data-level-1-module-lidar-signals-corrections-and-layer-mask)
@@ -122,22 +123,27 @@ The following sections provide a step-by-step guide on how to download/clone, bu
 
 # Installation
 
-Installing LPP and its dependencies is straightforward. It is handled by scripts located in the root directory of the repository, which automatically detect your operating system and install any missing dependencies. Once the dependencies are installed, you simply compile the modules using another script. This section walks you through the process step by step. If you run into any issues, feel free to send an email to [lidar.processing.pipeline@gmail.com](mailto:lidar.processing.pipeline@gmail.com).
+Installing LPP and its dependencies is straightforward. The root directory provides an all-in-one installer script, `install_LPP.sh`, which automatically grants executable permissions to all `.sh` scripts, calls `LPP_core/install_LPP_Dependencies.sh` to detect your operating system and install any missing system and Python dependencies, and then calls `LPP_core/compileAll.sh` (`clean` followed by a full build) to compile all `LPP_core` modules. If you prefer, you can also run `LPP_core/install_LPP_Dependencies.sh` and `LPP_core/compileAll.sh` individually as described in the sections below. If you run into any issues, feel free to send an email to [lidar.processing.pipeline@gmail.com](mailto:lidar.processing.pipeline@gmail.com).
 
 Start by downloading or cloning the repository from GitHub <https://www.github.com/juanpallotta/LPP>. If you download the ZIP archive, uncompress it in a convenient location on your disk. Inside the root directory, you will find:
 
-* `/LPP_core`: Core C/C++ source code and configuration files:
+* `/LPP_core`: Core C/C++ source code, configuration files, and build/dependency scripts:
   * `/LPP_core/libLidar`: C/C++ lidar libraries source code.
   * `/LPP_core/LPP_L0`: C/C++ source code of the `lpp0` module for producing data level 0.
   * `/LPP_core/LPP_L1`: C/C++ source code of the `lpp1` module for producing data level 1.
   * `/LPP_core/LPP_L2`: C/C++ source code of the `lpp2` module for producing data level 2.
   * `/LPP_core/LPP_conf_files`: Configuration files (`.conf`) for different sites (especially from Latin America).
+  * `/LPP_core/install_LPP_Dependencies.sh`: Shell script to install the required system libraries and Python environments needed by LPP (called automatically by `/install_LPP.sh`).
+  * `/LPP_core/compileAll.sh`: Linux shell script to compile all core modules (`lpp0`, `lpp1`, and `lpp2`). Passing `clean` as an argument removes all compiled object files (called automatically by `/install_LPP.sh`).
 * `/LPP_pipeline`: Contains the automation script (`run_LPP_Pipeline.sh`) and its settings file (`LPP_Pipeline_Settings.conf`) to run the whole processing chain automatically (see the [Automatizing the pipeline](#automatizing-the-pipeline) section).
 * `/LPP_plots`: Python scripts for plotting all data level products (`plot_LPP.py`).
 * `/signalsTest`: Lidar test files in Licel format, including datasets from `Argentina`, `Brazil/SPU`, `Holger_Sim`, `LPP_SIM`, and `Pappalardo_2004`.
 * `/Docs`: Documentation figures and supporting files.
-* `/install_LPP_Dependencies.sh`: Shell script to install the required system libraries and Python environments needed by LPP.
-* `/compileAll.sh`: Linux shell script to compile all core modules (`lpp0`, `lpp1`, and `lpp2`). Passing `clean` as an argument removes all compiled object files.
+* `/install_LPP.sh`: Master installation script in the root directory that automatically sets `.sh` permissions and calls `LPP_core/install_LPP_Dependencies.sh` and `LPP_core/compileAll.sh` (`clean` + build) to install and compile LPP in a single step:
+  ```bash
+  chmod +x install_LPP.sh
+  ./install_LPP.sh
+  ```
 * `README.md`: This file.
 
 Throughout this document, a step-by-step guide on how to use this software package is provided.
@@ -163,31 +169,41 @@ find . -type f -name "*.sh" -exec chmod +x {} \;
 ```
 After this, all the scripts will be able to be executed.
 
-## Installing dependencies
+## Installing LPP
+
+To install LPP's dependencies and compile the core modules, run the following command in the terminal from the LPP root folder:
+
+```bash
+./install_LPP.sh
+```
+
+This script automates all the steps described in the following sections, including installing dependencies and building the code. If you prefer, you can run the scripts individually as described in the sections below.
+
+### Installing dependencies
 
 There are a few prerequisites to install prior to building LPP. Its dependencies are primarily the C/C++ libraries for the NetCDF data format and Python libraries. All of these can be automatically installed by running the Linux shell script:
 
 ```bash
-./install_LPP_Dependencies.sh 
+./LPP_core/install_LPP_Dependencies.sh
 ```
 
 This script is intended to be as general as possible, taking into account different Linux flavours (Ubuntu/Debian, Fedora, Arch) and macOS. On Linux, you will be asked for administrator (`sudo`) credentials to install the system packages. On macOS, [Homebrew](https://brew.sh/) must already be installed and the script must be run as your normal user (do **not** run it with `sudo` or as root).
 
 The Python modules and their dependencies are installed inside their own virtual environment, which is later used by LPP.
 
-## Building the code
+### Building the code
 
-After all the dependencies are installed, it is time to compile the `LPP core` modules, located in the `/LPP_core` folder. This is done by running the Linux shell script `compileAll.sh` located in the root folder, where the different modules will be compiled independently inside their own folders.
+After all the dependencies are installed, it is time to compile the `LPP core` modules, located in the `/LPP_core` folder. This is done by running the Linux shell script `compileAll.sh` located inside `/LPP_core`, where the different modules will be compiled independently inside their own folders.
 For a clean build, the parameter `clean` must be passed as an argument to the script. This will remove the previous pre-compiled objects.
 
 Thus, the steps for a clean compilation are:  
 1. Remove the previous compilation data by running:
 ```bash
-./compileAll.sh clean
+./LPP_core/compileAll.sh clean
 ```
 2. Then, compile the new binary files by running:
 ```bash
-./compileAll.sh
+./LPP_core/compileAll.sh
 ```
 After that, a new set of executable files will be available.
 In the current version of LPP, no warnings or errors should be issued during this stage. We strongly encourage sharing any warning or error messages via email at [lidar.processing.pipeline@gmail.com](mailto:lidar.processing.pipeline@gmail.com) to help improve the code in future versions.
